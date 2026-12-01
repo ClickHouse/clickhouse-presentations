@@ -1,0 +1,1086 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>A long path to system.user_query_log</title>
+<meta property="og:image" content="pictures/preview.jpg">
+<meta property="og:title" content="A long path to system.user_query_log">
+<meta property="og:type" content="website">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="pictures/preview.jpg">
+<style>
+@font-face{font-family:Inter;font-style:normal;font-weight:400 700;font-display:swap;src:url(fonts/inter-latin.woff2) format("woff2")}
+@font-face{font-family:Inconsolata;font-style:normal;font-weight:400 600;font-display:swap;src:url(fonts/inconsolata-latin.woff2) format("woff2")}
+:root{--bg:#1f1f1c;--plane:#151515;--card:#282828;--stroke:#323232;--stroke2:#414141;--text:#ffffff;--title:#f9f9f9;--muted:#b3b6bd;--dim:#808080;--accent:#faff69;--blue:#437EEF;--orange:#F55A00}
+*{box-sizing:border-box}
+html{background:var(--plane);scroll-snap-type:y mandatory;color-scheme:dark;scrollbar-width:none;overflow-x:hidden}html::-webkit-scrollbar{display:none}
+body{margin:0;color:var(--text);font-family:Inter,"SF Pro Display",-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Oxygen,Ubuntu,Cantarell,"Helvetica Neue",sans-serif;-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
+.slide{height:100vh;display:grid;place-items:center;scroll-snap-align:start;scroll-snap-stop:always;overflow:hidden}
+.frame{--u:calc(min(100vw,177.7778vh)/80);font-size:var(--u);width:calc(var(--u)*80);height:calc(var(--u)*45);background:var(--bg);position:relative;overflow:hidden;display:flex;flex-direction:column;padding:2.2em 3.5em 2.9em}
+.bar{position:absolute;left:0;top:0;height:.19em;background:var(--accent)}
+code{font-family:Inconsolata,Consolas,"SFMono-Regular",Menlo,monospace;font-size:1.04em;color:#e9e9e9;overflow-wrap:anywhere}
+h1 code,.eyebrow code,.chip code{white-space:nowrap}
+a{color:var(--accent);text-decoration:none}a:hover{color:#feffc2;text-decoration:underline}
+p{margin:0}ul{margin:0;padding:0;list-style:none}
+.eyebrow{font-size:.72em;font-weight:600;letter-spacing:.09em;text-transform:uppercase;color:var(--muted);display:flex;align-items:center;gap:.7em}
+.eyebrow a{color:var(--muted);text-decoration:underline;text-decoration-color:var(--stroke2);text-underline-offset:.2em}.eyebrow a:hover{color:var(--accent)}
+.eyebrow::before{content:"";width:.6em;height:.6em;background:var(--accent);flex:none}
+h1{font-size:1.92em;line-height:1.16;font-weight:600;letter-spacing:-.018em;color:var(--title);margin:.4em 0 .3em}
+h1 code{font-size:.96em;font-weight:500;color:var(--title)}
+.sub{font-size:.92em;color:var(--muted);line-height:1.45;margin:0;max-width:70em}
+.sub code{color:#dfdfdf}
+.body{flex:1;min-height:0;margin-top:1em;display:flex;flex-direction:column;gap:.7em}
+.body>.card,.body>.grid,.body>.stack{flex:1;min-height:0}
+.foot{position:absolute;left:3.5em;right:3.5em;bottom:.95em;display:flex;justify-content:space-between;align-items:center;font-size:.7em;color:var(--dim)}
+.foot .l{display:flex;align-items:center;gap:.7em}.foot code{color:var(--dim)}
+.logo{height:1.15em;width:auto;fill:var(--accent)}
+.foot .r{display:flex;align-items:center;gap:.5em;font-variant-numeric:tabular-nums}
+.nav{all:unset;cursor:pointer;width:1.9em;height:1.9em;display:grid;place-items:center;border:1px solid var(--stroke2);border-radius:.3em;color:var(--muted);font-size:1em;line-height:1}
+.nav:hover{background:var(--stroke);color:var(--text)}.nav:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.grid{display:grid;gap:.9em;align-items:stretch;min-height:0}
+.g2{grid-template-columns:1fr 1fr}.g3{grid-template-columns:repeat(3,1fr)}
+.g-ask{grid-template-columns:1.12fr 1fr}.g-23{grid-template-columns:1.5fr 1fr}.g-32{grid-template-columns:2.05fr 1fr}.g-23b{grid-template-columns:1fr 1.12fr}.g-log{grid-template-columns:3.6fr 1fr}.g-32b{grid-template-columns:1.42fr 1fr}
+.stack{display:flex;flex-direction:column;gap:.9em;min-height:0;min-width:0}
+.stack>.grow,.grid>.grow{flex:1}
+.stack.fill>*{flex:1 1 auto}.stack.fill>.q{justify-content:center}.stack.fill>.strip{display:flex;flex-direction:column;justify-content:center}
+.card{background:var(--card);border:1px solid var(--stroke);border-radius:.3em;padding:.8em 1.1em .85em;display:flex;flex-direction:column;min-height:0;min-width:0}
+.card.flatp{padding:.35em .9em .5em}.card.flatp>table{height:100%}
+.stack>.card{flex:1}
+.card-h{display:flex;align-items:center;gap:1.2em;margin-bottom:.5em;min-height:1.5em}
+.card-t{font-size:.8em;font-weight:600;color:var(--title);flex:1}
+.card-b{position:relative;flex:1;min-height:0;display:flex;align-items:center;justify-content:center}
+.card-b>svg{width:100%;height:100%;max-height:100%;display:block}
+.card-n{font-size:.76em;color:var(--muted);margin-top:.6em;line-height:1.45}.card-n code{color:#dfdfdf}
+.lg{display:inline-flex;align-items:center;gap:.5em;font-size:.74em;color:var(--muted);white-space:nowrap}
+.sw{width:.78em;height:.78em;border-radius:.16em;display:inline-block;flex:none}
+.tbl-btn{all:unset;cursor:pointer;font-size:.68em;font-weight:500;color:var(--muted);border:1px solid var(--stroke2);border-radius:.35em;padding:.22em .75em;line-height:1.4}
+.tbl-btn:hover{background:var(--stroke);color:var(--text)}.tbl-btn:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.tbl{display:none;position:absolute;inset:0;overflow:auto;overscroll-behavior:contain;background:var(--card)}
+.show-tbl .tbl{display:block}.show-tbl .card-b>svg{visibility:hidden}
+table{border-collapse:collapse;width:100%;font-size:.72em}
+th{position:sticky;top:0;background:var(--card);color:var(--muted);font-weight:500;text-align:left;padding:.45em .8em;border-bottom:1px solid var(--stroke2);white-space:nowrap}
+td{padding:.38em .8em;border-bottom:1px solid var(--stroke);color:var(--text);vertical-align:top;line-height:1.4}
+.tbl td:first-child{white-space:nowrap;font-variant-numeric:tabular-nums}
+.num{text-align:right;font-variant-numeric:tabular-nums}
+table.cmp{font-size:.8em}table.cmp th{padding:.6em .8em;font-size:.92em}table.cmp td{padding:.56em .8em;color:var(--muted);line-height:1.35;vertical-align:middle}
+table.cmp td:first-child{color:var(--title);font-weight:500;width:27%}table.cmp td:nth-child(2){width:35%}table.cmp td:last-child{color:var(--text)}
+table.cmp tr:last-child td{border-bottom:none}table.cmp th:last-child{color:var(--accent)}
+.tile{background:var(--card);border:1px solid var(--stroke);border-radius:.3em;padding:1.1em 1.3em;display:flex;flex-direction:column;gap:.45em;min-height:0;justify-content:center}
+.tile .k{font-size:.8em;color:var(--muted);font-weight:500;line-height:1.35}
+.tile .v{font-size:2.3em;font-weight:600;letter-spacing:-.025em;line-height:1.08;color:var(--title);display:flex;align-items:baseline;gap:.28em;flex-wrap:wrap}
+.tile .v small{font-size:.38em;font-weight:500;color:var(--muted);letter-spacing:0}
+.tile .v code{font-size:.8em;font-weight:500;letter-spacing:-.02em}
+.tile .d{font-size:.8em;color:var(--muted);line-height:1.45}.tile .d:empty{display:none}
+.tile .d code,.tile .k code{color:#dfdfdf}
+.tile.sm{padding:.8em 1.05em;gap:.3em}.tile.sm .v{font-size:1.7em}.tile.sm .d{font-size:.76em}.tile.sm .k{font-size:.76em}
+.tile.txt .v{font-size:1.45em;letter-spacing:-.015em}.stack>.tile.flat{flex:none}
+.tile.ver{justify-content:flex-start}.tile.ver .k{color:var(--accent);font-weight:600;letter-spacing:.06em}.tile.ver .v{font-size:1.25em;letter-spacing:-.01em}.tile.ver .v code{font-size:.95em}
+.stack>.tile{flex:1}.tiles-s{flex:none}
+/* title slide */
+.title-wrap{flex:1;display:flex;flex-direction:column;justify-content:center;max-width:60em}
+h1.big{font-size:3.5em;line-height:1.1;letter-spacing:-.03em;font-weight:700;margin:.5em 0 .45em}
+h1.big code{font-weight:600;letter-spacing:-.02em}
+.lead{font-size:1.2em;line-height:1.5;color:var(--muted);margin:0;max-width:44em}
+.chips{display:flex;gap:1em;margin-top:2.4em}
+.chip{display:flex;align-items:center;gap:.7em;border:1px solid var(--stroke);background:var(--card);border-radius:.3em;padding:.7em 1em;font-size:.86em}
+.chip b{font-weight:600}.chip code{color:var(--muted)}.chip code a{color:var(--muted)}.chip code a:hover{color:var(--accent)}
+.hint{font-size:.78em;color:var(--dim);margin-top:2.2em}.hint b{font-weight:500;color:var(--muted);border:1px solid var(--stroke2);border-radius:.35em;padding:.1em .5em}
+/* quotes */
+.q{background:var(--card);border:1px solid var(--stroke);border-left:.24em solid var(--accent);border-radius:.3em;padding:.85em 1.1em .8em;display:flex;flex-direction:column;gap:.55em;min-width:0}
+.q.bot{border-left-color:var(--blue)}.q.author{border-left-color:var(--stroke2)}
+.q p{font-size:.86em;line-height:1.5;color:var(--text)}
+.q p code{color:#fff}
+.q .by{font-size:.7em;color:var(--muted);display:flex;gap:.7em;align-items:center;flex-wrap:wrap;margin-top:.15em;line-height:1.4}
+.q .by b{color:var(--title);font-weight:600}.q .by .wh{color:var(--dim)}.q .by .wh code{color:var(--muted)}.q .by .wh a{color:var(--muted)}
+.tag{font-size:.86em;font-weight:600;letter-spacing:.07em;text-transform:uppercase;border-radius:.25em;padding:.12em .5em;border:1px solid var(--stroke2);color:var(--muted)}
+.tag.human{color:#151515;background:var(--accent);border-color:var(--accent)}.tag.bot{color:#fff;background:#2b57b6;border-color:#2b57b6}
+.q.tight{padding:.65em 1em .6em;gap:.4em}
+.q.big{justify-content:center;padding:1.1em 1.3em}.q.big p{font-size:1.7em;font-weight:600;letter-spacing:-.02em;line-height:1.2;color:var(--title)}
+.q mark{background:none;color:var(--accent);border-bottom:1px solid rgba(250,255,105,.55);padding-bottom:.04em}.q mark code{color:var(--accent)}
+.q mark.ok{color:#fff;border-bottom-color:#6a6a6a}
+.q .dimq{font-size:.7em;font-weight:600;letter-spacing:.09em;text-transform:uppercase;color:var(--dim);margin-top:.5em}
+.q.grow{justify-content:center;padding:1.2em 1.4em}.q.grow p{font-size:1em;line-height:1.55}.q.grow .by{margin-top:.8em}
+.lbl{border:1px solid var(--stroke2);border-radius:1em;padding:.08em .6em;font-weight:500!important;color:var(--text)!important;white-space:nowrap}
+/* columns and lists */
+.col{background:var(--card);border:1px solid var(--stroke);border-radius:.3em;padding:.95em 1.2em 1em;min-width:0;display:flex;flex-direction:column;gap:.75em}
+.ch{font-size:.72em;font-weight:600;letter-spacing:.09em;text-transform:uppercase;color:var(--accent)}
+.col ul{display:flex;flex-direction:column;gap:.65em}
+.col li,.col>p{font-size:.82em;color:var(--muted);line-height:1.5}
+.col li{padding-left:1em;position:relative}
+.col li::before{content:"";position:absolute;left:0;top:.6em;width:.34em;height:.34em;background:var(--stroke2)}
+.col li b,.col p b,.strip b{color:var(--text);font-weight:600}
+.col li code,.col p code{color:#e3e3e3}
+.strip{flex:none;background:var(--card);border:1px solid var(--stroke);border-radius:.3em;padding:.7em 1.1em;font-size:.82em;color:var(--muted);line-height:1.5}
+.strip code{color:#e3e3e3}.strip a{font-weight:600}
+.strip.warn{border-left:.24em solid var(--orange)}.strip.credit{border-left:.24em solid var(--stroke2)}
+pre.code{margin:0;background:var(--plane);border:1px solid var(--stroke);border-radius:.3em;padding:.8em 1em;font-family:Inconsolata,Consolas,"SFMono-Regular",Menlo,monospace;font-size:.84em;line-height:1.5;color:#e6e6e6;white-space:pre;overflow:hidden}
+pre.code .cm{color:#7d7d7d}pre.code mark{background:rgba(250,255,105,.13);color:var(--accent);border-radius:.15em;padding:.05em .2em;margin:0 -.2em}
+.stack>pre.code{flex:1}
+pre.code .cin{display:block}
+pre.code.big{font-size:.98em;line-height:1.75;padding:1.2em 1.5em;display:flex;flex-direction:column;justify-content:center}
+/* the ask */
+.fates{display:flex;flex-direction:column;flex:1;justify-content:space-between}
+.fate{display:grid;grid-template-columns:10.5em 1fr;gap:1em;align-items:baseline;padding:.62em 0;border-bottom:1px solid var(--stroke)}
+.fate:last-child{border-bottom:none}
+.fate .was{font-size:.84em;color:var(--accent);text-decoration:line-through;text-decoration-color:rgba(250,255,105,.45)}.fate .was code{color:var(--accent)}
+.fate.ok .was{text-decoration:none;color:var(--text)}
+.fate .now{font-size:.82em;color:var(--text);line-height:1.45}.fate .now span{display:block;font-size:.86em;color:var(--dim);font-variant-numeric:tabular-nums;margin-top:.1em}
+.fnote{font-size:.78em;color:var(--muted);line-height:1.5;border-top:1px solid var(--stroke2);padding-top:.75em}
+/* day log */
+.daylog{margin-top:auto;display:flex;flex-direction:column;gap:.45em;border-top:1px solid var(--stroke2);padding-top:.75em}
+.daylog div{font-size:.78em;color:var(--muted);line-height:1.45;display:grid;grid-template-columns:3.6em 1fr}
+.daylog span{font-family:Inconsolata,Consolas,monospace;color:var(--text);font-size:1.06em}
+/* the review */
+.rvs{flex:1;min-height:0;display:flex;flex-direction:column;background:var(--card);border:1px solid var(--stroke);border-radius:.3em;padding:.2em 1.1em .3em}
+.rv{flex:1;display:grid;grid-template-columns:1fr 1.25fr;gap:1.6em;align-items:center;border-bottom:1px solid var(--stroke);padding:.4em 0}
+.rv:last-child{border-bottom:none}
+.rv.head{flex:none;font-size:.7em;font-weight:600;letter-spacing:.09em;text-transform:uppercase;color:var(--muted);padding:.75em 0 .6em;border-bottom-color:var(--stroke2)}
+.rv.head .rv-r{border:none;padding:0;font-size:1em;color:var(--accent);font-weight:600}
+.rv-l div{font-size:.82em;color:var(--muted);line-height:1.4}.rv-l div code{color:#e3e3e3}
+.rv-l span{font-family:Inconsolata,Consolas,monospace;font-size:.72em;color:var(--dim)}
+.rv.head .rv-l{font-size:1em}
+.rv-r{border-left:.2em solid var(--accent);padding:.1em 0 .1em 1em;display:flex;flex-direction:column;gap:.35em}
+.rv-r p{font-size:.86em;line-height:1.42;color:var(--text);font-weight:500}
+/* plans */
+.plans{align-items:stretch}
+.plan{background:var(--card);border:1px solid var(--stroke);border-radius:.3em;padding:.9em 1.1em 1em;display:flex;flex-direction:column;gap:.8em;min-width:0}
+.ph{font-size:.86em;font-weight:600;color:var(--title)}
+.plan-b{flex:1;display:grid;grid-template-columns:1.12fr 1fr;gap:1.2em;align-items:center}
+.pcol{display:flex;flex-direction:column;align-items:stretch}
+.node{position:relative;border:1px solid var(--stroke2);border-radius:.3em;padding:.95em .8em .6em;background:var(--bg)}
+.node div{font-size:.78em;color:var(--text);line-height:1.35}.node div code{font-size:1em}
+.node small{display:block;font-size:.68em;color:var(--dim);margin-top:.15em}
+.nt{position:absolute;top:-.62em;left:.7em;font-size:.6em;font-weight:600;letter-spacing:.08em;text-transform:uppercase;background:var(--card);padding:0 .5em;color:var(--muted);border-radius:.2em}
+.node.caller{border-color:var(--orange)}.node.caller .nt{color:#ff9457}
+.node.view{border-color:var(--blue)}.node.view .nt{color:#8fb2f5}
+.node.sys{border-color:var(--blue)}.node.sys .nt{color:#8fb2f5}
+.arr-d{text-align:center;color:var(--dim);font-size:.72em;line-height:1.5;padding:.45em 0 .95em}.arr-d.merge{color:#ff9457}
+.sealed{position:relative;border:2px solid var(--accent);border-radius:.4em;padding:1.15em .7em .7em;display:flex;flex-direction:column;background:rgba(250,255,105,.03)}
+.sealed>.nt{color:var(--accent);top:-.7em;white-space:nowrap}
+.sealed .node{padding:.8em .8em .5em}
+.pside{display:flex;flex-direction:column;gap:.6em}
+.pch{font-size:.7em;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--accent);line-height:1.4}
+.pside ul{display:flex;flex-direction:column;gap:.55em}
+.pside li{font-size:.78em;color:var(--muted);line-height:1.45;padding-left:1em;position:relative}
+.pside li::before{content:"";position:absolute;left:0;top:.58em;width:.34em;height:.34em;background:var(--stroke2)}
+.pside li code{color:#e3e3e3}
+/* log */
+.lr{flex:1;display:grid;grid-template-columns:3.2em 1.28fr 1fr;gap:1em;align-items:center;border-bottom:1px solid var(--stroke);padding:.2em 0}
+.lr:last-child{border-bottom:none}
+.lr.head{flex:none;font-size:.68em;font-weight:600;letter-spacing:.09em;text-transform:uppercase;color:var(--muted);padding:.6em 0 .5em;border-bottom-color:var(--stroke2)}
+.lr.head .lf,.lr.head .lx,.lr.head .ld{font-size:1em;color:var(--muted)}
+.ld{font-family:Inconsolata,Consolas,monospace;font-size:.8em;color:var(--dim)}
+.lf{font-size:.76em;color:var(--muted);line-height:1.35}.lf code{color:#e3e3e3}
+.lx{font-size:.76em;color:var(--text);line-height:1.35}
+.tg{display:inline-block;font-size:.8em;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:#151515;background:var(--accent);border-radius:.25em;padding:.05em .45em;margin-right:.6em;vertical-align:.08em}
+.lr.contract .tg{background:none;color:var(--accent);border:1px solid var(--accent)}
+.lr.design .lf,.lr.accepted .lf,.lr.contract .lf{color:var(--text)}
+/* chips */
+.chipsm{display:flex;flex-wrap:wrap;gap:.4em}
+.chipsm code{font-size:.78em;border:1px solid var(--stroke2);border-radius:.25em;padding:.12em .5em;color:var(--text);white-space:nowrap;background:var(--bg)}
+.chipsm.fn code{color:var(--muted)}
+.chipsm.pass code{font-family:inherit;font-size:.72em;color:var(--muted)}
+.tight2{gap:.9em;flex:1}.tight2 .col{padding:.8em 1em}
+/* steps */
+.sts{background:var(--card);border:1px solid var(--stroke);border-radius:.3em;padding:.3em 1.1em;display:flex;flex-direction:column;min-height:0}
+.st{flex:1;display:grid;grid-template-columns:6.2em 1fr;gap:1.2em;align-items:center;border-bottom:1px solid var(--stroke);padding:.45em 0}
+.st:last-child{border-bottom:none}
+.st-d b{display:block;font-family:Inconsolata,Consolas,monospace;font-size:.86em;font-weight:500;color:var(--text)}
+.st-d span{font-size:.7em;color:var(--accent);font-weight:600;letter-spacing:.06em;text-transform:uppercase}
+.st-b{display:grid;grid-template-columns:1fr 1.25fr;gap:1.1em;align-items:center}
+.st-b pre.code{font-size:.76em;padding:.55em .8em;line-height:1.4}
+.st-b p{font-size:.74em;color:var(--muted);line-height:1.42}.st-b p code{color:#e3e3e3}
+/* the pattern */
+.prs{flex:1.5;min-height:0;display:flex;flex-direction:column;background:var(--card);border:1px solid var(--stroke);border-radius:.3em;padding:.2em 1.1em .3em}
+.pr{flex:1;display:grid;grid-template-columns:1.6em 1fr 1.2em .85fr 1.75fr;gap:1em;align-items:center;border-bottom:1px solid var(--stroke);padding:.35em 0}
+.pr:last-child{border-bottom:none}
+.pr.head{flex:none;font-size:.68em;font-weight:600;letter-spacing:.09em;text-transform:uppercase;color:var(--muted);padding:.7em 0 .55em;border-bottom-color:var(--stroke2)}
+.pr.head .pa,.pr.head .pb,.pr.head .pq{font-size:1em;color:var(--muted);font-weight:600;border:none;padding:0;text-decoration:none}
+.pr.head .pb{color:var(--accent)}
+.pn{font-size:.72em;font-weight:700;color:#151515;background:var(--accent);width:1.7em;height:1.7em;border-radius:.3em;display:grid;place-items:center}
+.pa{font-size:.8em;color:var(--muted);line-height:1.4}.pa code{color:#cfcfcf}
+.pb{font-size:.8em;color:var(--text);font-weight:500;line-height:1.4}
+.arr-r{color:var(--dim);text-align:center}
+.pq{border-left:.2em solid var(--accent);padding-left:1em}
+.pq p{font-size:.8em;line-height:1.4;color:var(--text)}
+.pq span{font-size:.68em;color:var(--dim)}.pq span b{color:var(--muted);font-weight:600}
+.takes{flex:1}.takes .col{gap:.5em;justify-content:center}.takes .col p{font-size:.8em}
+/* links */
+.lks{display:flex;flex-direction:column;flex:1;justify-content:space-between}
+.lk{display:grid;grid-template-columns:4.6em 1fr auto;gap:.8em;align-items:baseline;padding:.42em 0;border-bottom:1px solid var(--stroke);font-size:.8em}
+.lk:last-child{border-bottom:none}
+.lkn{font-family:Inconsolata,Consolas,monospace;font-size:1.06em}.lkt{color:var(--muted)}.lkv{color:var(--dim);font-variant-numeric:tabular-nums;font-size:.92em}
+/* svg */
+svg text{font-family:inherit}
+.ax{font-size:11.5px;fill:var(--muted);font-variant-numeric:tabular-nums}
+.lb{font-size:12.5px;fill:var(--muted)}
+.lbs{font-size:11px;fill:var(--dim)}
+.lbd{font-size:11px;fill:#c9ccd2;paint-order:stroke;stroke:#282828;stroke-width:4px;stroke-linejoin:round}
+.gh{font-size:12.5px;fill:var(--title);font-weight:600}
+.grp{font-size:9.5px;fill:var(--accent);font-weight:600;letter-spacing:.09em}
+.ann{font-size:11.5px;fill:var(--accent);font-weight:600}
+.vl{font-size:12.5px;fill:var(--text);font-weight:600;font-variant-numeric:tabular-nums}
+.vl .lbs{font-weight:400}
+.monos{font-family:Inconsolata,Consolas,"SFMono-Regular",Menlo,monospace;font-size:13px;fill:var(--text)}
+line.grid{stroke:#383838;stroke-width:1}line.gridm{stroke:#2f2f2f;stroke-width:1}
+line.base{stroke:#555;stroke-width:1}
+line.rule{stroke:var(--accent);stroke-width:1.5}
+.rowbg{fill:#fff;opacity:0}
+.row:hover .rowbg,.row:focus-visible .rowbg{opacity:.05}
+.row:focus,.pt:focus{outline:none}
+.pt:hover .pm,.pt:focus-visible .pm{stroke:#fff}
+#tip{position:fixed;z-index:10;pointer-events:none;background:#151515;border:1px solid var(--stroke2);border-radius:6px;padding:8px 10px;font-size:max(11px,calc(min(100vw,177.7778vh)/80*.74));line-height:1.45;box-shadow:0 6px 24px rgba(0,0,0,.5);max-width:30em}
+#tip .tt{color:var(--muted);margin-bottom:3px;font-family:Inconsolata,Consolas,monospace;font-size:1.05em}
+#tip .tr{display:flex;align-items:baseline;gap:7px}
+#tip .tk{width:9px;height:9px;border-radius:2px;flex:none}
+#tip b{font-weight:600;color:var(--text);font-variant-numeric:tabular-nums;white-space:nowrap}#tip b:empty{display:none}
+#tip span{color:var(--muted)}
+@media print{html{scroll-snap-type:none}.slide{break-after:page}.nav,.tbl-btn{display:none}}
+@page{size:1280px 720px;margin:0}
+</style>
+</head>
+<body>
+<section class="slide" aria-label="Slide 1 of 19">
+<div class="frame">
+<div class="bar" style="width:5.26%"></div>
+<div class="title-wrap">
+<div class="eyebrow">ClickHouse · an engineering retrospective</div>
+<h1 class="big">A long path to<br><code>system.user_query_log</code></h1>
+<p class="lead">One issue labelled a warmup task, three implementations, and the review comments that sent each of them back to the drawing board.</p>
+<div class="chips">
+<div class="chip"><b>Asked</b>2025-06-25<code><a href="https://github.com/ClickHouse/ClickHouse/issues/82539" target="_blank" rel="noopener">#82539</a></code></div>
+<div class="chip"><b>Merged</b>2026-08-02<code><a href="https://github.com/ClickHouse/ClickHouse/pull/110156" target="_blank" rel="noopener">#110156</a> · 26.8</code></div>
+<div class="chip"><b>Last changed</b>2026-11-18<code><a href="https://github.com/ClickHouse/ClickHouse/pull/130654" target="_blank" rel="noopener">#130654</a> · 26.11</code></div></div>
+<div class="hint">Navigate with <b>←</b> <b>→</b>, <b>Space</b>, the mouse wheel, or the buttons in the corner.</div></div></div></section>
+
+<section class="slide" aria-label="Slide 2 of 19">
+<div class="frame">
+<div class="bar" style="width:10.53%"></div>
+<div class="eyebrow"><span>2025-06-25 · Issue <a href="https://github.com/ClickHouse/ClickHouse/issues/82539" target="_blank" rel="noopener">#82539</a></span></div>
+<h1>The whole specification was two sentences</h1>
+<p class="sub"><code>system.query_log</code> is what a UI needs for autocomplete and for server-side history in the client, but it is often closed to every user except <code>default</code>, and opening it to everyone would be unsafe.</p>
+<div class="body">
+<div class="grid g-ask">
+<div class="q human grow">
+<p>A new table, <code>system.user_query_log</code>, which is <mark>a view</mark> over system.query_log with filtering by <mark><code>currentUser()</code></mark> and <mark>definer as the default user</mark>.</p>
+<p>It should be possible to <mark class="ok">enable or disable this table</mark> in the server's configuration.</p>
+<p class="dimq">Additional context</p>
+<p>Check if there could be attacks using <code>throwIf</code> and condition pushdown, leading to the speculative reading. Out of caution, we can put the condition to <mark>PREWHERE</mark>.</p>
+<div class="by"><span class="tag human">Issue</span><b>Alexey Milovidov</b><span>2025-06-25</span><span class="wh"><a href="https://github.com/ClickHouse/ClickHouse/issues/82539" target="_blank" rel="noopener">#82539</a> · label added the next day: <b class="lbl">warmup task</b></span></div></div>
+<div class="col">
+<div class="ch">What became of each phrase</div>
+<div class="fates">
+<div class="fate">
+<div class="was">“a view”</div>
+<div class="now">a table engine, <code>SystemUserQueryLog</code><span>2026-07-12</span></div></div>
+<div class="fate">
+<div class="was">“<code>currentUser()</code>”</div>
+<div class="now">the initiating user, then top-level rows only<span>2026-06-20, 2026-11-18</span></div></div>
+<div class="fate">
+<div class="was">“definer as the default user”</div>
+<div class="now"><code>SQL SECURITY NONE</code>, then an internal context with no user at all<span>2026-06-19, 2026-07-12</span></div></div>
+<div class="fate">
+<div class="was">“PREWHERE”</div>
+<div class="now"><code>WHERE</code>: a query log with <code>ENGINE = Null</code> rejects <code>PREWHERE</code><span>2026-06-20</span></div></div>
+<div class="fate ok">
+<div class="was">“enable or disable”</div>
+<div class="now">kept as written: <code>query_log.enable_user_query_log</code><span>survived</span></div></div></div>
+<div class="fnote">The one question in the issue — <code>throwIf</code> and condition pushdown — is the reason for every other row.</div></div></div></div></div></section>
+
+<section class="slide" aria-label="Slide 3 of 19">
+<div class="frame">
+<div class="bar" style="width:15.79%"></div>
+<div class="eyebrow"><span>The path at a glance</span></div>
+<h1>403 days from the issue to the merge, then three more months of consequences</h1>
+<p class="sub">7 pull requests by 5 authors. 3 were merged. Each of the 4 closed ones was replaced by a different design, not by a fix.</p>
+<div class="body">
+<div class="card ">
+<div class="card-h">
+<div class="card-t">Issue and pull requests, by the dates they were open</div><span class="lg"><i class="sw" style="background:#437EEF"></i>merged</span><span class="lg"><i class="sw" style="background:#808691"></i>closed without merging</span>
+<button class="tbl-btn" type="button" aria-pressed="false">Table</button></div>
+<div class="card-b">
+<svg viewBox="0 0 1000 400" role="img" aria-label="Timeline of the issue and seven pull requests, June 2025 to November 2026" preserveAspectRatio="xMidYMid meet"><line x1="328.2" y1="14.0" x2="328.2" y2="366.0" class="grid"/><text x="328.2" y="384.0" class="ax" text-anchor="middle">2025-07</text><line x1="357.3" y1="14.0" x2="357.3" y2="366.0" class="gridm"/><line x1="386.5" y1="14.0" x2="386.5" y2="366.0" class="gridm"/><line x1="414.7" y1="14.0" x2="414.7" y2="366.0" class="grid"/><text x="414.7" y="384.0" class="ax" text-anchor="middle">2025-10</text><line x1="443.8" y1="14.0" x2="443.8" y2="366.0" class="gridm"/><line x1="472.0" y1="14.0" x2="472.0" y2="366.0" class="gridm"/><line x1="501.1" y1="14.0" x2="501.1" y2="366.0" class="grid"/><text x="501.1" y="384.0" class="ax" text-anchor="middle">2026-01</text><line x1="530.2" y1="14.0" x2="530.2" y2="366.0" class="gridm"/><line x1="556.6" y1="14.0" x2="556.6" y2="366.0" class="gridm"/><line x1="585.7" y1="14.0" x2="585.7" y2="366.0" class="grid"/><text x="585.7" y="384.0" class="ax" text-anchor="middle">2026-04</text><line x1="613.9" y1="14.0" x2="613.9" y2="366.0" class="gridm"/><line x1="643.0" y1="14.0" x2="643.0" y2="366.0" class="gridm"/><line x1="671.2" y1="14.0" x2="671.2" y2="366.0" class="grid"/><text x="671.2" y="384.0" class="ax" text-anchor="middle">2026-07</text><line x1="700.3" y1="14.0" x2="700.3" y2="366.0" class="gridm"/><line x1="729.5" y1="14.0" x2="729.5" y2="366.0" class="gridm"/><line x1="757.7" y1="14.0" x2="757.7" y2="366.0" class="grid"/><text x="757.7" y="384.0" class="ax" text-anchor="middle">2026-10</text><line x1="786.8" y1="14.0" x2="786.8" y2="366.0" class="gridm"/><line x1="294.0" y1="366.0" x2="821.0" y2="366.0" class="base"/><rect x="0" y="18.0" width="290" height="14" fill="#282828"/><text x="0.0" y="28.0" class="grp">THE FEATURE</text><rect x="0" y="180.0" width="290" height="14" fill="#282828"/><text x="0.0" y="190.0" class="grp">EVERY SQL SECURITY VIEW</text><rect x="0" y="276.0" width="290" height="14" fill="#282828"/><text x="0.0" y="286.0" class="grp">WHICH ROWS ARE MINE</text>
+<g class="row" tabindex="0" data-tip="{&quot;t&quot;: &quot;#82539 \u00b7 Issue: a new system table&quot;, &quot;r&quot;: [[&quot;opened&quot;, &quot;2025-06-25&quot;, &quot;&quot;], [&quot;closed&quot;, &quot;2026-08-02&quot;, &quot;&quot;], [&quot;days&quot;, &quot;403&quot;, &quot;#808691&quot;], [&quot;author&quot;, &quot;alexey-milovidov&quot;, &quot;&quot;]]}"><rect class="rowbg" x="0" y="39.0" width="1000" height="26" rx="4"/><text x="0.0" y="56.5" class="monos">#82539</text><text x="62.0" y="56.5" class="lb">Issue: a new system table</text><rect x="322.6" y="50.0" width="378.7" height="4" rx="2" fill="#808691"/><circle cx="322.6" cy="52.0" r="5" fill="#808691" stroke="#282828" stroke-width="2"/><circle cx="701.3" cy="52.0" r="5" fill="#808691" stroke="#282828" stroke-width="2"/><text x="711.3" y="56.5" class="vl">403 days<tspan class="lbs" dx="7">closed by the merge</tspan></text></g>
+<g class="row" tabindex="0" data-tip="{&quot;t&quot;: &quot;#98863 \u00b7 Attempt 1: a view inside a system log&quot;, &quot;r&quot;: [[&quot;opened&quot;, &quot;2026-03-05&quot;, &quot;&quot;], [&quot;closed&quot;, &quot;2026-04-03&quot;, &quot;&quot;], [&quot;days&quot;, &quot;29&quot;, &quot;#808691&quot;], [&quot;author&quot;, &quot;svilen-mihaylov-db&quot;, &quot;&quot;]]}"><rect class="rowbg" x="0" y="72.0" width="1000" height="26" rx="4"/><text x="0.0" y="89.5" class="monos">#98863</text><text x="62.0" y="89.5" class="lb">Attempt 1: a view inside a system log</text><rect x="560.3" y="78.0" width="27.3" height="14" rx="4" fill="#808691"/><text x="597.6" y="89.5" class="vl">29 days<tspan class="lbs" dx="7">closed, not merged</tspan></text></g>
+<g class="row" tabindex="0" data-tip="{&quot;t&quot;: &quot;#104462 \u00b7 Attempt 2: a view with a security barrier&quot;, &quot;r&quot;: [[&quot;opened&quot;, &quot;2026-05-09&quot;, &quot;&quot;], [&quot;closed&quot;, &quot;2026-08-04&quot;, &quot;&quot;], [&quot;days&quot;, &quot;87&quot;, &quot;#808691&quot;], [&quot;author&quot;, &quot;niyue&quot;, &quot;&quot;]]}"><rect class="rowbg" x="0" y="105.0" width="1000" height="26" rx="4"/><text x="0.0" y="122.5" class="monos">#104462</text><text x="62.0" y="122.5" class="lb">Attempt 2: a view with a security barrier</text><rect x="621.4" y="111.0" width="81.8" height="14" rx="4" fill="#808691"/><text x="713.2" y="122.5" class="vl">87 days<tspan class="lbs" dx="7">closed, not merged</tspan></text></g>
+<g class="row" tabindex="0" data-tip="{&quot;t&quot;: &quot;#110156 \u00b7 Attempt 3: a table engine&quot;, &quot;r&quot;: [[&quot;opened&quot;, &quot;2026-07-12&quot;, &quot;&quot;], [&quot;merged&quot;, &quot;2026-08-02&quot;, &quot;&quot;], [&quot;days&quot;, &quot;21&quot;, &quot;#437EEF&quot;], [&quot;author&quot;, &quot;alexey-milovidov&quot;, &quot;&quot;]]}"><rect class="rowbg" x="0" y="138.0" width="1000" height="26" rx="4"/><text x="0.0" y="155.5" class="monos">#110156</text><text x="62.0" y="155.5" class="lb">Attempt 3: a table engine</text><rect x="681.6" y="144.0" width="19.7" height="14" rx="4" fill="#437EEF"/><text x="711.3" y="155.5" class="vl">21 days<tspan class="lbs" dx="7">merged, 26.8</tspan></text></g>
+<g class="row" tabindex="0" data-tip="{&quot;t&quot;: &quot;#112847 \u00b7 A barrier flag on plan steps&quot;, &quot;r&quot;: [[&quot;opened&quot;, &quot;2026-08-01&quot;, &quot;&quot;], [&quot;closed&quot;, &quot;2026-09-30&quot;, &quot;&quot;], [&quot;days&quot;, &quot;60&quot;, &quot;#808691&quot;], [&quot;author&quot;, &quot;alexey-milovidov&quot;, &quot;&quot;]]}"><rect class="rowbg" x="0" y="201.0" width="1000" height="26" rx="4"/><text x="0.0" y="218.5" class="monos">#112847</text><text x="62.0" y="218.5" class="lb">A barrier flag on plan steps</text><rect x="700.3" y="207.0" width="56.4" height="14" rx="4" fill="#808691"/><text x="766.7" y="218.5" class="vl">60 days<tspan class="lbs" dx="7">closed, not merged</tspan></text></g>
+<g class="row" tabindex="0" data-tip="{&quot;t&quot;: &quot;#122330 \u00b7 A sealed plan step&quot;, &quot;r&quot;: [[&quot;opened&quot;, &quot;2026-09-25&quot;, &quot;&quot;], [&quot;merged&quot;, &quot;2026-10-01&quot;, &quot;&quot;], [&quot;days&quot;, &quot;6&quot;, &quot;#437EEF&quot;], [&quot;author&quot;, &quot;alexey-milovidov&quot;, &quot;&quot;]]}"><rect class="rowbg" x="0" y="234.0" width="1000" height="26" rx="4"/><text x="0.0" y="251.5" class="monos">#122330</text><text x="62.0" y="251.5" class="lb">A sealed plan step</text><rect x="752.0" y="240.0" width="5.6" height="14" rx="4" fill="#437EEF"/><text x="767.7" y="251.5" class="vl">6 days<tspan class="lbs" dx="7">merged, 26.10</tspan></text></g>
+<g class="row" tabindex="0" data-tip="{&quot;t&quot;: &quot;#126334 \u00b7 A marker column in the query log&quot;, &quot;r&quot;: [[&quot;opened&quot;, &quot;2026-10-16&quot;, &quot;&quot;], [&quot;closed&quot;, &quot;2026-11-18&quot;, &quot;&quot;], [&quot;days&quot;, &quot;33&quot;, &quot;#808691&quot;], [&quot;author&quot;, &quot;skuznetsov-clickhouse&quot;, &quot;&quot;]]}"><rect class="rowbg" x="0" y="297.0" width="1000" height="26" rx="4"/><text x="0.0" y="314.5" class="monos">#126334</text><text x="62.0" y="314.5" class="lb">A marker column in the query log</text><rect x="771.8" y="303.0" width="31.0" height="14" rx="4" fill="#808691"/><text x="812.8" y="314.5" class="vl">33 days<tspan class="lbs" dx="7">closed, not merged</tspan></text></g>
+<g class="row" tabindex="0" data-tip="{&quot;t&quot;: &quot;#130654 \u00b7 Child rows in the query log&quot;, &quot;r&quot;: [[&quot;opened&quot;, &quot;2026-11-10&quot;, &quot;&quot;], [&quot;merged&quot;, &quot;2026-11-18&quot;, &quot;&quot;], [&quot;days&quot;, &quot;8&quot;, &quot;#437EEF&quot;], [&quot;author&quot;, &quot;groeneai&quot;, &quot;&quot;]]}"><rect class="rowbg" x="0" y="330.0" width="1000" height="26" rx="4"/><text x="0.0" y="347.5" class="monos">#130654</text><text x="62.0" y="347.5" class="lb">Child rows in the query log</text><rect x="795.3" y="336.0" width="7.5" height="14" rx="4" fill="#437EEF"/><text x="812.8" y="347.5" class="vl">8 days<tspan class="lbs" dx="7">merged, 26.11</tspan></text></g><path d="M322.6 43.0 v-5 H560.3 v5" fill="none" stroke="#7a7a7a" stroke-width="1"/><text x="441.4" y="32.0" class="lbd" text-anchor="middle">253 days: one assignee, one volunteer, no pull request</text></svg>
+<div class="tbl">
+<table>
+<thead>
+<tr><th></th><th>What</th><th>Author</th><th>Opened</th><th>Closed</th><th>Outcome</th><th class="num">Days</th></tr></thead>
+<tbody>
+<tr><td>#82539</td><td>Issue: a new system table</td><td>alexey-milovidov</td><td>2025-06-25</td><td>2026-08-02</td><td>closed by the merge</td><td class="num">403</td></tr>
+<tr><td>#98863</td><td>Attempt 1: a view inside a system log</td><td>svilen-mihaylov-db</td><td>2026-03-05</td><td>2026-04-03</td><td>closed, not merged</td><td class="num">29</td></tr>
+<tr><td>#104462</td><td>Attempt 2: a view with a security barrier</td><td>niyue</td><td>2026-05-09</td><td>2026-08-04</td><td>closed, not merged</td><td class="num">87</td></tr>
+<tr><td>#110156</td><td>Attempt 3: a table engine</td><td>alexey-milovidov</td><td>2026-07-12</td><td>2026-08-02</td><td>merged, 26.8</td><td class="num">21</td></tr>
+<tr><td>#112847</td><td>A barrier flag on plan steps</td><td>alexey-milovidov</td><td>2026-08-01</td><td>2026-09-30</td><td>closed, not merged</td><td class="num">60</td></tr>
+<tr><td>#122330</td><td>A sealed plan step</td><td>alexey-milovidov</td><td>2026-09-25</td><td>2026-10-01</td><td>merged, 26.10</td><td class="num">6</td></tr>
+<tr><td>#126334</td><td>A marker column in the query log</td><td>skuznetsov-clickhouse</td><td>2026-10-16</td><td>2026-11-18</td><td>closed, not merged</td><td class="num">33</td></tr>
+<tr><td>#130654</td><td>Child rows in the query log</td><td>groeneai</td><td>2026-11-10</td><td>2026-11-18</td><td>merged, 26.11</td><td class="num">8</td></tr></tbody></table></div></div></div></div></div></section>
+
+<section class="slide" aria-label="Slide 4 of 19">
+<div class="frame">
+<div class="bar" style="width:21.05%"></div>
+<div class="eyebrow"><span>Attempt 1 · 2026-03-05 · <a href="https://github.com/ClickHouse/ClickHouse/pull/98863" target="_blank" rel="noopener">#98863</a> (draft)</span></div>
+<h1>First idea: a system log that happens to be a view</h1>
+<p class="sub">The table was built inside the machinery that writes <code>system.query_log</code>, <code>system.trace_log</code> and the other logs: the nearest thing with “query log” in its name.</p>
+<div class="body">
+<div class="grid g2">
+<div class="stack">
+<div class="col grow">
+<div class="ch">What the draft did</div>
+<pre class="code "><span class="cin">create view system.user_query_log as
+select * from system.query_log
+<mark>prewhere</mark> user = currentUser()</span></pre>
+<ul>
+<li>A <code>UserQueryLog</code> class derived from <code>SystemLog</code>, with its own <code>&lt;user_query_log&gt;</code> section in <code>config.xml</code>: partitioning, flush interval, buffer sizes.</li>
+<li>Its <code>getStorage</code> parses the statement above, creates a <code>StorageView</code>, starts it and attaches it to the <code>system</code> database. A new <code>SystemLog::isView</code> skips <code>prepareTable</code>.</li>
+<li>The side-channel question is answered the way the issue suggested, with <code>PREWHERE</code>. The code carries its own doubt: <code>// TODO: Is this correct?</code></li></ul></div>
+<div class="tile txt flat">
+<div class="k">What stayed from this attempt</div>
+<div class="v">It is not a log</div>
+<div class="d">Nothing is buffered or flushed. The feature is a way to read a table that already exists.</div></div></div>
+<div class="stack fill">
+<div class="q human ">
+<p>We really only need a view on top of the existing <code>system.query_log</code> table. Maybe I can recommend an alternative way to implement this: check how the views in <code>INFORMATION_SCHEMA</code> are defined […] do something similar for <code>system.user_query_log</code> […] add hooks in programs/server/Server.cpp […] and programs/local/LocalServer.cpp […] so that the view is created at program startup</p>
+<div class="by"><span class="tag human">Review</span><b>rschu1ze</b><span>2026-03-09</span><span class="wh">after the server did not survive the new config section</span></div></div>
+<div class="col">
+<div class="ch">What changed</div>
+<ul>
+<li>The same day the branch is rewritten in one commit, titled <code>Attempt #2</code>: an <code>ATTACH VIEW user_query_log</code> next to the <code>INFORMATION_SCHEMA</code> views.</li>
+<li>The view has three columns, <code>hostname</code>, <code>current_database</code> and <code>query</code>: “enough for testing”.</li>
+<li>It stays a draft, and is closed on 2026-04-03. The design question it raised, <b>a view attached at startup</b>, is where the next attempt begins.</li></ul></div></div></div></div></div></section>
+
+<section class="slide" aria-label="Slide 5 of 19">
+<div class="frame">
+<div class="bar" style="width:26.32%"></div>
+<div class="eyebrow"><span>Attempt 2 · 2026-05-09 · <a href="https://github.com/ClickHouse/ClickHouse/pull/104462" target="_blank" rel="noopener">#104462</a></span></div>
+<h1>Second idea: a view attached at startup, with a “security barrier”</h1>
+<p class="sub">Yue Ni&#x27;s pull request had the feature working, tested and documented in its first commit. Three hours later, in the second commit, it needed a new kind of view.</p>
+<div class="body">
+<div class="grid g2">
+<div class="col grow">
+<div class="ch">The design on the first day</div>
+<pre class="code "><span class="cin">CREATE VIEW system.user_query_log
+DEFINER = default SQL SECURITY DEFINER AS
+SELECT * FROM system.query_log
+PREWHERE user = currentUser()</span></pre>
+<ul>
+<li>Attached at startup, like the <code>INFORMATION_SCHEMA</code> views. Enabled by default; <code>query_log.enable_user_query_log</code> turns it off.</li>
+<li>Every user gets <code>SELECT</code> on it implicitly, next to <code>system.one</code> and <code>system.functions</code>.</li></ul>
+<div class="daylog">
+<div><span>09:40</span>first commit, 170 lines: the view, the config switch, a test, the docs</div>
+<div><span>12:44</span>second commit, with the implicit grant: “Introduce a security barrier mode that prevents view inlining and outer filter pushdown, and exposes barrier view columns without wrappers.”</div></div></div>
+<div class="stack">
+<div class="q author ">
+<p><code>system.query_log.user</code> is <code>LowCardinality(String)</code>. After the view applies <code>PREWHERE user = currentUser()</code>, the resulting rows are filtered correctly, but the <code>LowCardinality</code> dictionary may still contain values from the original block, including other users. If an outer predicate such as <code>throwIf(user != currentUser())</code> is evaluated or partially evaluated against that dictionary representation, it can observe those filtered-out dictionary values and throw.</p>
+<div class="by"><span class="tag author">Author</span><b>Yue Ni (niyue)</b><span>2026-05-09</span><span class="wh">a comment on the pull request&#x27;s own code</span></div></div>
+<div class="tile txt">
+<div class="k">The first lesson of the feature</div>
+<div class="v">Filtering rows is not enough</div>
+<div class="d">A filtered block still carries the names of other users in its dictionary, and an expression of the caller can be run over the dictionary alone.</div></div></div></div></div></div></section>
+
+<section class="slide" aria-label="Slide 6 of 19">
+<div class="frame">
+<div class="bar" style="width:31.58%"></div>
+<div class="eyebrow"><span>Attempt 2 · 2026-05-09 → 2026-07-27</span></div>
+<h1>Then the review found one more hole, again and again, for eleven weeks</h1>
+<p class="sub">24 findings of the automated review, by theme. Almost every one was answered with one more guard; 5 only asked to repair documentation that an earlier fix had left stale.</p>
+<div class="body">
+<div class="card ">
+<div class="card-h">
+<div class="card-t">Findings of the automated review on #104462 · hover or focus a dot for the finding and the fix</div>
+<button class="tbl-btn" type="button" aria-pressed="false">Table</button></div>
+<div class="card-b">
+<svg viewBox="0 0 1000 372" role="img" aria-label="Findings of the automated review on pull request 104462 by date and theme" preserveAspectRatio="xMidYMid meet"><line x1="188.0" y1="62.0" x2="976.0" y2="62.0" class="grid"/><text x="0.0" y="60.0" class="gh">The name</text><text x="0.0" y="75.0" class="lbs">who may own system.user_query_log</text><line x1="188.0" y1="111.0" x2="976.0" y2="111.0" class="grid"/><text x="0.0" y="109.0" class="gh">The source table</text><text x="0.0" y="124.0" class="lbs">which table, and when it exists</text><line x1="188.0" y1="160.0" x2="976.0" y2="160.0" class="grid"/><text x="0.0" y="158.0" class="gh">Identity</text><text x="0.0" y="173.0" class="lbs">whose rights, whose rows</text><line x1="188.0" y1="209.0" x2="976.0" y2="209.0" class="grid"/><text x="0.0" y="207.0" class="gh">Side channels</text><text x="0.0" y="222.0" class="lbs">expressions that see hidden rows</text><line x1="188.0" y1="258.0" x2="976.0" y2="258.0" class="grid"/><text x="0.0" y="256.0" class="gh">Usability</text><text x="0.0" y="271.0" class="lbs">what stops working</text><line x1="188.0" y1="307.0" x2="976.0" y2="307.0" class="grid"/><text x="0.0" y="305.0" class="gh">Stale docs</text><text x="0.0" y="320.0" class="lbs">left behind by the previous fix</text><line x1="222.9" y1="337.0" x2="222.9" y2="342.0" class="base"/><text x="222.9" y="356.0" class="ax" text-anchor="middle">2026-05-09</text><line x1="429.4" y1="337.0" x2="429.4" y2="342.0" class="base"/><text x="429.4" y="356.0" class="ax" text-anchor="middle">2026-06-01</text><line x1="698.7" y1="337.0" x2="698.7" y2="342.0" class="base"/><text x="698.7" y="356.0" class="ax" text-anchor="middle">2026-07-01</text><line x1="932.1" y1="337.0" x2="932.1" y2="342.0" class="base"/><text x="932.1" y="356.0" class="ax" text-anchor="middle">2026-07-27</text><line x1="188.0" y1="336.0" x2="976.0" y2="336.0" class="base"/><line x1="798.1" y1="26.0" x2="798.1" y2="336.0" class="rule"/><text x="790.1" y="17.0" class="ann" text-anchor="end">2026-07-12 · six comments from Alexey Milovidov</text>
+<g class="pt" tabindex="0" data-tip="{&quot;t&quot;: &quot;2026-05-09&quot;, &quot;r&quot;: [[&quot;The view hardcodes system.: a custom query_log database is ignored&quot;, &quot;&quot;, &quot;#437EEF&quot;], [&quot;\u2192 Source built from the configured table&quot;, &quot;&quot;, &quot;&quot;]]}"><circle cx="228.7" cy="111.0" r="12" fill="transparent"/><circle class="pm" cx="228.7" cy="111.0" r="5" fill="#437EEF" stroke="#282828" stroke-width="2"/></g>
+<g class="pt" tabindex="0" data-tip="{&quot;t&quot;: &quot;2026-05-09&quot;, &quot;r&quot;: [[&quot;With query_log.table = user_query_log and the feature off, the raw log is readable by every user&quot;, &quot;&quot;, &quot;#437EEF&quot;], [&quot;\u2192 Name reserved for the feature&quot;, &quot;&quot;, &quot;&quot;]]}"><circle cx="229.5" cy="62.0" r="12" fill="transparent"/><circle class="pm" cx="229.5" cy="62.0" r="5" fill="#437EEF" stroke="#282828" stroke-width="2"/></g>
+<g class="pt" tabindex="0" data-tip="{&quot;t&quot;: &quot;2026-05-10&quot;, &quot;r&quot;: [[&quot;currentUser written without parentheses&quot;, &quot;&quot;, &quot;#437EEF&quot;], [&quot;\u2192 Docs fixed&quot;, &quot;&quot;, &quot;&quot;]]}"><circle cx="237.2" cy="307.0" r="12" fill="transparent"/><circle class="pm" cx="237.2" cy="307.0" r="5" fill="#437EEF" stroke="#282828" stroke-width="2"/></g>
+<g class="pt" tabindex="0" data-tip="{&quot;t&quot;: &quot;2026-05-10&quot;, &quot;r&quot;: [[&quot;Eager prepareTable can break startup when the log is in another database&quot;, &quot;&quot;, &quot;#437EEF&quot;], [&quot;\u2192 Eager table creation removed&quot;, &quot;&quot;, &quot;&quot;]]}"><circle cx="237.6" cy="122.0" r="12" fill="transparent"/><circle class="pm" cx="237.6" cy="122.0" r="5" fill="#437EEF" stroke="#282828" stroke-width="2"/></g>
+<g class="pt" tabindex="0" data-tip="{&quot;t&quot;: &quot;2026-05-13&quot;, &quot;r&quot;: [[&quot;A pre-existing system.user_query_log is silently kept and becomes world-readable&quot;, &quot;&quot;, &quot;#437EEF&quot;], [&quot;\u2192 Existing object validated, startup fails otherwise&quot;, &quot;&quot;, &quot;&quot;]]}"><circle cx="259.5" cy="62.0" r="12" fill="transparent"/><circle class="pm" cx="259.5" cy="62.0" r="5" fill="#437EEF" stroke="#282828" stroke-width="2"/></g>
+<g class="pt" tabindex="0" data-tip="{&quot;t&quot;: &quot;2026-05-13&quot;, &quot;r&quot;: [[&quot;The validation is skipped when query_log is not configured&quot;, &quot;&quot;, &quot;#437EEF&quot;], [&quot;\u2192 Validated before the early return&quot;, &quot;&quot;, &quot;&quot;]]}"><circle cx="264.3" cy="73.0" r="12" fill="transparent"/><circle class="pm" cx="264.3" cy="73.0" r="5" fill="#437EEF" stroke="#282828" stroke-width="2"/></g>
+<g class="pt" tabindex="0" data-tip="{&quot;t&quot;: &quot;2026-05-13&quot;, &quot;r&quot;: [[&quot;Docs still say \u201ca view over system.query_log\u201d&quot;, &quot;&quot;, &quot;#437EEF&quot;], [&quot;\u2192 Docs updated&quot;, &quot;&quot;, &quot;&quot;]]}"><circle cx="264.5" cy="307.0" r="12" fill="transparent"/><circle class="pm" cx="264.5" cy="307.0" r="5" fill="#437EEF" stroke="#282828" stroke-width="2"/></g>
+<g class="pt" tabindex="0" data-tip="{&quot;t&quot;: &quot;2026-06-15&quot;, &quot;r&quot;: [[&quot;The name is still free for DDL when the feature is disabled&quot;, &quot;&quot;, &quot;#437EEF&quot;], [&quot;\u2192 CREATE and RENAME to the name rejected&quot;, &quot;&quot;, &quot;&quot;]]}"><circle cx="556.0" cy="62.0" r="12" fill="transparent"/><circle class="pm" cx="556.0" cy="62.0" r="5" fill="#437EEF" stroke="#282828" stroke-width="2"/></g>
+<g class="pt" tabindex="0" data-tip="{&quot;t&quot;: &quot;2026-06-15&quot;, &quot;r&quot;: [[&quot;SHOW CREATE TABLE system.user_query_log throws&quot;, &quot;&quot;, &quot;#437EEF&quot;], [&quot;\u2192 View marked as system storage; CREATE VIEW rebuilt from memory&quot;, &quot;&quot;, &quot;&quot;]]}"><circle cx="556.0" cy="258.0" r="12" fill="transparent"/><circle class="pm" cx="556.0" cy="258.0" r="5" fill="#437EEF" stroke="#282828" stroke-width="2"/></g>
+<g class="pt" tabindex="0" data-tip="{&quot;t&quot;: &quot;2026-06-15&quot;, &quot;r&quot;: [[&quot;Asynchronous metadata loading can attach a legacy object after the check&quot;, &quot;&quot;, &quot;#437EEF&quot;], [&quot;\u2192 Rejected in the common attachTable path&quot;, &quot;&quot;, &quot;&quot;]]}"><circle cx="559.0" cy="73.0" r="12" fill="transparent"/><circle class="pm" cx="559.0" cy="73.0" r="5" fill="#437EEF" stroke="#282828" stroke-width="2"/></g>
+<g class="pt" tabindex="0" data-tip="{&quot;t&quot;: &quot;2026-06-17&quot;, &quot;r&quot;: [[&quot;DEFINER = default breaks if default is removed or locked down&quot;, &quot;&quot;, &quot;#437EEF&quot;], [&quot;\u2192 SQL SECURITY NONE&quot;, &quot;&quot;, &quot;&quot;]]}"><circle cx="578.1" cy="160.0" r="12" fill="transparent"/><circle class="pm" cx="578.1" cy="160.0" r="5" fill="#437EEF" stroke="#282828" stroke-width="2"/></g>
+<g class="pt" tabindex="0" data-tip="{&quot;t&quot;: &quot;2026-06-19&quot;, &quot;r&quot;: [[&quot;Docs still describe DEFINER = default&quot;, &quot;&quot;, &quot;#437EEF&quot;], [&quot;\u2192 Docs updated&quot;, &quot;&quot;, &quot;&quot;]]}"><circle cx="596.3" cy="307.0" r="12" fill="transparent"/><circle class="pm" cx="596.3" cy="307.0" r="5" fill="#437EEF" stroke="#282828" stroke-width="2"/></g>
+<g class="pt" tabindex="0" data-tip="{&quot;t&quot;: &quot;2026-06-20&quot;, &quot;r&quot;: [[&quot;On a shard, rows are logged as user = default: the caller cannot see them, and default sees everyone&#x27;s&quot;, &quot;&quot;, &quot;#437EEF&quot;], [&quot;\u2192 Filter by the initiating user&quot;, &quot;&quot;, &quot;&quot;]]}"><circle cx="601.1" cy="160.0" r="12" fill="transparent"/><circle class="pm" cx="601.1" cy="160.0" r="5" fill="#437EEF" stroke="#282828" stroke-width="2"/></g>
+<g class="pt" tabindex="0" data-tip="{&quot;t&quot;: &quot;2026-06-20&quot;, &quot;r&quot;: [[&quot;PREWHERE fails on an ENGINE = Null query log&quot;, &quot;&quot;, &quot;#437EEF&quot;], [&quot;\u2192 WHERE&quot;, &quot;&quot;, &quot;&quot;]]}"><circle cx="601.8" cy="258.0" r="12" fill="transparent"/><circle class="pm" cx="601.8" cy="258.0" r="5" fill="#437EEF" stroke="#282828" stroke-width="2"/></g>
+<g class="pt" tabindex="0" data-tip="{&quot;t&quot;: &quot;2026-06-20&quot;, &quot;r&quot;: [[&quot;The table comment names system.query_log even for a custom table&quot;, &quot;&quot;, &quot;#437EEF&quot;], [&quot;\u2192 Comment built from the configured name&quot;, &quot;&quot;, &quot;&quot;]]}"><circle cx="601.8" cy="111.0" r="12" fill="transparent"/><circle class="pm" cx="601.8" cy="111.0" r="5" fill="#437EEF" stroke="#282828" stroke-width="2"/></g>
+<g class="pt" tabindex="0" data-tip="{&quot;t&quot;: &quot;2026-06-20&quot;, &quot;r&quot;: [[&quot;Docs still say PREWHERE&quot;, &quot;&quot;, &quot;#437EEF&quot;], [&quot;\u2192 Sentence removed&quot;, &quot;&quot;, &quot;&quot;]]}"><circle cx="602.8" cy="318.0" r="12" fill="transparent"/><circle class="pm" cx="602.8" cy="318.0" r="5" fill="#437EEF" stroke="#282828" stroke-width="2"/></g>
+<g class="pt" tabindex="0" data-tip="{&quot;t&quot;: &quot;2026-06-21&quot;, &quot;r&quot;: [[&quot;additional_table_filters keyed on system.query_log injects throwIf inside the barrier&quot;, &quot;&quot;, &quot;#437EEF&quot;], [&quot;\u2192 Setting rejected for barrier views&quot;, &quot;&quot;, &quot;&quot;]]}"><circle cx="612.3" cy="209.0" r="12" fill="transparent"/><circle class="pm" cx="612.3" cy="209.0" r="5" fill="#437EEF" stroke="#282828" stroke-width="2"/></g>
+<g class="pt" tabindex="0" data-tip="{&quot;t&quot;: &quot;2026-06-22&quot;, &quot;r&quot;: [[&quot;additional_result_filter does the same&quot;, &quot;&quot;, &quot;#437EEF&quot;], [&quot;\u2192 Rejected too, including in Planner.cpp&quot;, &quot;&quot;, &quot;&quot;]]}"><circle cx="619.9" cy="220.0" r="12" fill="transparent"/><circle class="pm" cx="619.9" cy="220.0" r="5" fill="#437EEF" stroke="#282828" stroke-width="2"/></g>
+<g class="pt" tabindex="0" data-tip="{&quot;t&quot;: &quot;2026-07-03&quot;, &quot;r&quot;: [[&quot;The guard rejects every additional_table_filters, even for unrelated tables&quot;, &quot;&quot;, &quot;#437EEF&quot;], [&quot;\u2192 Setting stripped from the inner context instead (2026-07-10)&quot;, &quot;&quot;, &quot;&quot;]]}"><circle cx="716.9" cy="209.0" r="12" fill="transparent"/><circle class="pm" cx="716.9" cy="209.0" r="5" fill="#437EEF" stroke="#282828" stroke-width="2"/></g>
+<g class="pt" tabindex="0" data-tip="{&quot;t&quot;: &quot;2026-07-03&quot;, &quot;r&quot;: [[&quot;The setting description is stale again&quot;, &quot;&quot;, &quot;#437EEF&quot;], [&quot;\u2192 Docs updated&quot;, &quot;&quot;, &quot;&quot;]]}"><circle cx="716.9" cy="307.0" r="12" fill="transparent"/><circle class="pm" cx="716.9" cy="307.0" r="5" fill="#437EEF" stroke="#282828" stroke-width="2"/></g>
+<g class="pt" tabindex="0" data-tip="{&quot;t&quot;: &quot;2026-07-10&quot;, &quot;r&quot;: [[&quot;The reserved name is an upgrade dead end: a legacy table can be neither read nor renamed&quot;, &quot;&quot;, &quot;#437EEF&quot;], [&quot;\u2192 Documented; behaviour unchanged&quot;, &quot;&quot;, &quot;&quot;]]}"><circle cx="782.0" cy="62.0" r="12" fill="transparent"/><circle class="pm" cx="782.0" cy="62.0" r="5" fill="#437EEF" stroke="#282828" stroke-width="2"/></g>
+<g class="pt" tabindex="0" data-tip="{&quot;t&quot;: &quot;2026-07-12&quot;, &quot;r&quot;: [[&quot;The first SELECT on a fresh server fails with UNKNOWN_TABLE: the log table is created lazily&quot;, &quot;&quot;, &quot;#437EEF&quot;], [&quot;\u2192 prepareTable again, guarded (2026-07-27)&quot;, &quot;&quot;, &quot;&quot;]]}"><circle cx="797.8" cy="111.0" r="12" fill="transparent"/><circle class="pm" cx="797.8" cy="111.0" r="5" fill="#437EEF" stroke="#282828" stroke-width="2"/></g>
+<g class="pt" tabindex="0" data-tip="{&quot;t&quot;: &quot;2026-07-19&quot;, &quot;r&quot;: [[&quot;The comment in config.xml is stale&quot;, &quot;&quot;, &quot;#437EEF&quot;], [&quot;\u2192 Comment updated&quot;, &quot;&quot;, &quot;&quot;]]}"><circle cx="867.4" cy="307.0" r="12" fill="transparent"/><circle class="pm" cx="867.4" cy="307.0" r="5" fill="#437EEF" stroke="#282828" stroke-width="2"/></g>
+<g class="pt" tabindex="0" data-tip="{&quot;t&quot;: &quot;2026-07-27&quot;, &quot;r&quot;: [[&quot;query_log.database is not honoured at all: SystemLog forces the system database&quot;, &quot;&quot;, &quot;#437EEF&quot;], [&quot;\u2192 Still open when the pull request was closed&quot;, &quot;&quot;, &quot;&quot;]]}"><circle cx="936.9" cy="111.0" r="12" fill="transparent"/><circle class="pm" cx="936.9" cy="111.0" r="5" fill="#437EEF" stroke="#282828" stroke-width="2"/></g><text x="233.5" y="50.0" class="lbd">raw log readable by everyone</text><text x="241.6" y="99.0" class="lbd">eager table creation removed</text><text x="552.0" y="50.0" class="lbd" text-anchor="end">still free when disabled</text><text x="552.0" y="246.0" class="lbd" text-anchor="end">SHOW CREATE throws</text><text x="574.1" y="148.0" class="lbd" text-anchor="end">default can be dropped</text><text x="605.1" y="148.0" class="lbd">shard rows</text><text x="605.8" y="246.0" class="lbd">PREWHERE on Null</text><text x="608.3" y="197.0" class="lbd" text-anchor="end">additional_table_filters</text><text x="628.9" y="230.0" class="lbd">additional_result_filter</text><text x="712.9" y="197.0" class="lbd" text-anchor="end">guard too broad</text><text x="778.0" y="50.0" class="lbd" text-anchor="end">upgrade dead end</text><text x="793.8" y="99.0" class="lbd" text-anchor="end">UNKNOWN_TABLE before the first flush</text><text x="927.9" y="132.0" class="lbd" text-anchor="end">a custom database is not honoured anyway</text></svg>
+<div class="tbl">
+<table>
+<thead>
+<tr><th>Date</th><th>Theme</th><th>Finding of the automated review</th><th>What was done</th></tr></thead>
+<tbody>
+<tr><td>2026-05-09</td><td>The source table</td><td>The view hardcodes <code>system.</code>: a custom <code>query_log</code> database is ignored</td><td>Source built from the configured table</td></tr>
+<tr><td>2026-05-09</td><td>The name</td><td>With <code>query_log.table = user_query_log</code> and the feature off, the raw log is readable by every user</td><td>Name reserved for the feature</td></tr>
+<tr><td>2026-05-10</td><td>Stale docs</td><td><code>currentUser</code> written without parentheses</td><td>Docs fixed</td></tr>
+<tr><td>2026-05-10</td><td>The source table</td><td>Eager <code>prepareTable</code> can break startup when the log is in another database</td><td>Eager table creation removed</td></tr>
+<tr><td>2026-05-13</td><td>The name</td><td>A pre-existing <code>system.user_query_log</code> is silently kept and becomes world-readable</td><td>Existing object validated, startup fails otherwise</td></tr>
+<tr><td>2026-05-13</td><td>The name</td><td>The validation is skipped when <code>query_log</code> is not configured</td><td>Validated before the early return</td></tr>
+<tr><td>2026-05-13</td><td>Stale docs</td><td>Docs still say “a view over <code>system.query_log</code>”</td><td>Docs updated</td></tr>
+<tr><td>2026-06-15</td><td>The name</td><td>The name is still free for DDL when the feature is disabled</td><td><code>CREATE</code> and <code>RENAME</code> to the name rejected</td></tr>
+<tr><td>2026-06-15</td><td>Usability</td><td><code>SHOW CREATE TABLE system.user_query_log</code> throws</td><td>View marked as system storage; <code>CREATE VIEW</code> rebuilt from memory</td></tr>
+<tr><td>2026-06-15</td><td>The name</td><td>Asynchronous metadata loading can attach a legacy object after the check</td><td>Rejected in the common <code>attachTable</code> path</td></tr>
+<tr><td>2026-06-17</td><td>Identity</td><td><code>DEFINER = default</code> breaks if <code>default</code> is removed or locked down</td><td><code>SQL SECURITY NONE</code></td></tr>
+<tr><td>2026-06-19</td><td>Stale docs</td><td>Docs still describe <code>DEFINER = default</code></td><td>Docs updated</td></tr>
+<tr><td>2026-06-20</td><td>Identity</td><td>On a shard, rows are logged as <code>user = default</code>: the caller cannot see them, and <code>default</code> sees everyone&#x27;s</td><td>Filter by the initiating user</td></tr>
+<tr><td>2026-06-20</td><td>Usability</td><td><code>PREWHERE</code> fails on an <code>ENGINE = Null</code> query log</td><td><code>WHERE</code></td></tr>
+<tr><td>2026-06-20</td><td>The source table</td><td>The table comment names <code>system.query_log</code> even for a custom table</td><td>Comment built from the configured name</td></tr>
+<tr><td>2026-06-20</td><td>Stale docs</td><td>Docs still say <code>PREWHERE</code></td><td>Sentence removed</td></tr>
+<tr><td>2026-06-21</td><td>Side channels</td><td><code>additional_table_filters</code> keyed on <code>system.query_log</code> injects <code>throwIf</code> inside the barrier</td><td>Setting rejected for barrier views</td></tr>
+<tr><td>2026-06-22</td><td>Side channels</td><td><code>additional_result_filter</code> does the same</td><td>Rejected too, including in <code>Planner.cpp</code></td></tr>
+<tr><td>2026-07-03</td><td>Side channels</td><td>The guard rejects every <code>additional_table_filters</code>, even for unrelated tables</td><td>Setting stripped from the inner context instead (2026-07-10)</td></tr>
+<tr><td>2026-07-03</td><td>Stale docs</td><td>The setting description is stale again</td><td>Docs updated</td></tr>
+<tr><td>2026-07-10</td><td>The name</td><td>The reserved name is an upgrade dead end: a legacy table can be neither read nor renamed</td><td>Documented; behaviour unchanged</td></tr>
+<tr><td>2026-07-12</td><td>The source table</td><td>The first <code>SELECT</code> on a fresh server fails with <code>UNKNOWN_TABLE</code>: the log table is created lazily</td><td><code>prepareTable</code> again, guarded (2026-07-27)</td></tr>
+<tr><td>2026-07-19</td><td>Stale docs</td><td>The comment in <code>config.xml</code> is stale</td><td>Comment updated</td></tr>
+<tr><td>2026-07-27</td><td>The source table</td><td><code>query_log.database</code> is not honoured at all: <code>SystemLog</code> forces the <code>system</code> database</td><td>Still open when the pull request was closed</td></tr></tbody></table></div></div>
+<div class="card-n">The first finding asked to support a custom <code>query_log</code> database. The last one pointed out that the server does not honour that setting at all. And the eager table creation removed on 2026-05-10 came back on 2026-07-27 as the fix for <code>UNKNOWN_TABLE</code>.</div></div></div></div></section>
+
+<section class="slide" aria-label="Slide 7 of 19">
+<div class="frame">
+<div class="bar" style="width:36.84%"></div>
+<div class="eyebrow"><span>The turning point · 2026-07-12, 01:46–01:53 UTC · <a href="https://github.com/ClickHouse/ClickHouse/pull/104462" target="_blank" rel="noopener">#104462</a></span></div>
+<h1>“Why do we have all those complications?”</h1>
+<p class="sub">After two months and 35 commits the pull request touched 16 source files, 11 of them in the shared engine: views, the planner, the analyzer, the interpreters, the database layer. Six comments from Alexey Milovidov, in seven minutes:</p>
+<div class="body">
+<div class="rvs">
+<div class="rv head">
+<div class="rv-l">What the pull request had grown</div>
+<div class="rv-r">The comment</div></div>
+<div class="rv">
+<div class="rv-l">
+<div><code>LowCardinality</code> is removed from every exposed column type</div><span>docs/…/user_query_log.md</span></div>
+<div class="rv-r">
+<p>Why?</p></div></div>
+<div class="rv">
+<div class="rv-l">
+<div>Implicit <code>SELECT</code> for every user; <code>SQL SECURITY NONE</code></div><span>src/Access/ContextAccess.cpp</span></div>
+<div class="rv-r">
+<p>Why don&#x27;t we require an explicit grant? […] At least an explicit grant will allow us not to give access to this table, as the queries can be resource-intensive.</p>
+<p>Also, why do we use SQL_SECURITY NONE instead of DEFINER? As the view is created by the server, it should be equivalent, shouldn&#x27;t it?</p></div></div>
+<div class="rv">
+<div class="rv-l">
+<div><code>isSecurityBarrier</code>, <code>allowsViewInlining</code> on every <code>StorageView</code></div><span>src/Storages/StorageView.h</span></div>
+<div class="rv-r">
+<p>What/why?</p></div></div>
+<div class="rv">
+<div class="rv-l">
+<div><code>bool security_barrier;</code></div><span>src/Storages/StorageView.h</span></div>
+<div class="rv-r">
+<p>Why do we have all those complications?</p></div></div>
+<div class="rv">
+<div class="rv-l">
+<div><code>readImpl</code> rejects <code>additional_result_filter</code> for barrier views</div><span>src/Storages/StorageView.cpp</span></div>
+<div class="rv-r">
+<p>Why?</p></div></div>
+<div class="rv">
+<div class="rv-l">
+<div><code>additional_table_filters</code> is stripped from the inner context of barrier views</div><span>src/Storages/StorageView.cpp</span></div>
+<div class="rv-r">
+<p>I&#x27;m sure we should approach it differently. For example, all SQL SECURITY (other than INVOKER) views can&#x27;t use <code>additional_table_filters</code>.</p></div></div></div>
+<div class="strip"><b>12 hours later</b>, at 14:01 UTC the same day, <a href="https://github.com/ClickHouse/ClickHouse/pull/110156" target="_blank" rel="noopener">#110156</a> opens with the sentence “This is a simplified implementation of #104462.”</div></div></div></section>
+
+<section class="slide" aria-label="Slide 8 of 19">
+<div class="frame">
+<div class="bar" style="width:42.11%"></div>
+<div class="eyebrow"><span>Why the complications were not accidental</span></div>
+<h1>A view is part of the caller&#x27;s query plan. A table is not.</h1>
+<p class="sub">After analysis nothing is left of a view but its subquery, so every optimization and every expression-injecting setting has to be told, one by one, not to cross its filter.</p>
+<div class="body">
+<div class="grid g2 plans">
+<div class="plan">
+<div class="ph">A view: its subquery is spliced into the caller's plan</div>
+<div class="plan-b">
+<div class="pcol">
+<div class="node caller"><span class="nt">caller</span>
+<div>Filter: <code>throwIf(query LIKE &#x27;%secret%&#x27;)</code></div><small>written by the caller</small></div>
+<div class="arr-d merge" aria-hidden="true">⇅ merged and reordered by the optimizer</div>
+<div class="node view"><span class="nt">view</span>
+<div>Filter: <code>user = currentUser()</code></div><small>the view&#x27;s own filter</small></div>
+<div class="arr-d" aria-hidden="true">↑</div>
+<div class="node store"><span class="nt">storage</span>
+<div>ReadFromMergeTree: <code>system.query_log</code></div><small>rows of every user</small></div></div>
+<div class="pside">
+<div class="pch">What can reach the rows before the view's filter decides</div>
+<ul>
+<li>filter push-down and filter merging: the two filters become one, <code>and(inner, outer)</code></li>
+<li>which side of <code>and</code> runs first depends on <code>short_circuit_function_evaluation</code>, a setting of the caller</li>
+<li><code>PREWHERE</code> and index analysis on the source</li>
+<li><code>additional_table_filters</code>, <code>additional_result_filter</code></li>
+<li><code>LowCardinality</code> dictionaries of the source blocks</li></ul></div></div></div>
+<div class="plan">
+<div class="ph">A table engine: it hands over finished rows</div>
+<div class="plan-b">
+<div class="pcol">
+<div class="node caller"><span class="nt">caller</span>
+<div>Filter: <code>throwIf(query LIKE &#x27;%secret%&#x27;)</code></div><small>written by the caller</small></div>
+<div class="arr-d" aria-hidden="true">↑ finished rows only</div>
+<div class="sealed"><span class="nt">ReadFromUserQueryLog · opaque</span>
+<div class="node sys"><span class="nt">server</span>
+<div>Convert: drop <code>LowCardinality</code></div></div>
+<div class="arr-d" aria-hidden="true">↑</div>
+<div class="node sys"><span class="nt">server</span>
+<div>Filter: initiating user = caller</div></div>
+<div class="arr-d" aria-hidden="true">↑</div>
+<div class="node store"><span class="nt">storage</span>
+<div>Read: the query log table</div></div></div></div>
+<div class="pside">
+<div class="pch">Why nothing crosses the line</div>
+<ul>
+<li>the inner pipeline is built by its own interpreter, under an internal context, before the outer plan is optimized</li>
+<li>the caller&#x27;s settings are replayed into it, except the two that inject expressions</li>
+<li>the optimizer of the outer query sees a source, not a plan</li></ul></div></div></div></div></div></div></section>
+
+<section class="slide" aria-label="Slide 9 of 19">
+<div class="frame">
+<div class="bar" style="width:47.37%"></div>
+<div class="eyebrow"><span>Attempt 3 · 2026-07-12 · <a href="https://github.com/ClickHouse/ClickHouse/pull/110156" target="_blank" rel="noopener">#110156</a></span></div>
+<h1>Third idea: not a view at all — a system table that runs its own query</h1>
+<p class="sub"><code>StorageSystemUserQueryLog</code> resolves the configured log table at query time, runs one internal <code>SELECT</code> over it, and gives the result to the outer plan as a finished source.</p>
+<div class="body">
+<div class="grid g-32">
+<div class="card flatp">
+<table class="cmp">
+<thead>
+<tr><th>Concern</th><th>Attempt 2 · a view with a barrier</th><th>Attempt 3 · a table engine</th></tr></thead>
+<tbody>
+<tr><td>Outer <code>WHERE</code>, view inlining</td><td>banned in both analyzers</td><td>nothing to ban: the read is opaque</td></tr>
+<tr><td><code>additional_table_filters</code></td><td>stripped from the inner context</td><td>never applied to the inner query</td></tr>
+<tr><td><code>additional_result_filter</code></td><td>rejected, in three places</td><td>allowed: it runs above the user filter</td></tr>
+<tr><td><code>LowCardinality</code> dictionaries</td><td>column types rewritten in <code>StorageView</code></td><td>a converting cast ends the inner pipeline</td></tr>
+<tr><td>The name <code>system.user_query_log</code></td><td>guards in <code>CREATE</code>, <code>RENAME</code>, attach, catalog</td><td>a system table: the generic rules apply</td></tr>
+<tr><td>Reading before the first flush</td><td><code>UNKNOWN_TABLE</code></td><td>an empty result</td></tr>
+<tr><td>Whose rights the read uses</td><td><code>DEFINER = default</code>, then <code>NONE</code></td><td>an internal context without a user</td></tr></tbody></table></div>
+<div class="stack">
+<div class="tile sm">
+<div class="k">The first commit</div>
+<div class="v">195 lines<small>in 4 source files</small></div>
+<div class="d">against about 340 lines in 15 source files of the view at that moment</div></div>
+<div class="tile sm">
+<div class="k">Changes to <code>StorageView</code>, <code>Planner</code>, <code>QueryAnalyzer</code>, the interpreters, the database layer</div>
+<div class="v">0 lines</div>
+<div class="d"></div></div>
+<div class="q author tight">
+<p>This makes the barrier structural instead of defending each channel separately.</p>
+<div class="by"><span class="tag author">Author</span><b>Pull request description</b><span>2026-07-12</span></div></div></div></div></div></div></section>
+
+<section class="slide" aria-label="Slide 10 of 19">
+<div class="frame">
+<div class="bar" style="width:52.63%"></div>
+<div class="eyebrow"><span>Attempt 3 · 2026-07-12 → 2026-08-02 · <a href="https://github.com/ClickHouse/ClickHouse/pull/110156" target="_blank" rel="noopener">#110156</a></span></div>
+<h1>“It&#x27;s not as straightforward as I expected, but all good.”</h1>
+<p class="sub">Alexey Milovidov&#x27;s review of the pull request, 2026-07-31. The simple version took 27 commits and 12 review threads of its own. The barrier held from the first commit; the review found everything around it.</p>
+<div class="body">
+<div class="grid g-log">
+<div class="card flatp">
+<div class="lr head"><span class="ld">2026</span>
+<div class="lf">Finding of the automated review or CI</div>
+<div class="lx">What was done</div></div>
+<div class="lr "><span class="ld">07-12</span>
+<div class="lf">The implicit grant is unconditional, but the name is special only while the feature is on</div>
+<div class="lx">Grant tied to the same switch</div></div>
+<div class="lr "><span class="ld">07-12</span>
+<div class="lf">The fresh context ignores the caller&#x27;s settings and query hash: quotas land under hash <code>0</code>, <code>max_threads</code> limits are bypassed</div>
+<div class="lx">Settings replayed, except the two that inject expressions</div></div>
+<div class="lr "><span class="ld">07-12</span>
+<div class="lf"><code>clickhouse-local</code> never sets the switch: <code>ACCESS_DENIED</code></div>
+<div class="lx">Mirrored in <code>LocalServer</code></div></div>
+<div class="lr "><span class="ld">07-12</span>
+<div class="lf">The alias columns of the query log are missing (<code>ProfileEvents.Names</code>, …)</div>
+<div class="lx">Carried over</div></div>
+<div class="lr "><span class="ld">07-13</span>
+<div class="lf"><code>query_log.database = foo</code> slips past the name-collision check</div>
+<div class="lx">Check the table name alone</div></div>
+<div class="lr design"><span class="ld">07-14</span>
+<div class="lf">No predicate reaches the log: every lookup by every user is a full scan</div>
+<div class="lx"><span class="tg">design change</span>Vetted predicate pushdown</div></div>
+<div class="lr contract"><span class="ld">07-15</span>
+<div class="lf">A <code>Distributed</code> query log: full access exists on this server only</div>
+<div class="lx"><span class="tg">narrower contract</span>Remote backends refused; docs and built-in help say so</div></div>
+<div class="lr "><span class="ld">07-18</span>
+<div class="lf"><code>lessOrEqual</code> in the allow-list; the function is called <code>lessOrEquals</code></div>
+<div class="lx"><code>&lt;=</code> and <code>&gt;=</code> are pushed at last</div></div>
+<div class="lr "><span class="ld">07-18</span>
+<div class="lf"><code>--only-system-tables</code>: no running logger does not mean no table</div>
+<div class="lx">Table resolved from the config</div></div>
+<div class="lr "><span class="ld">07-25</span>
+<div class="lf">…and that revives a stale table after <code>&lt;query_log&gt;</code> is removed</div>
+<div class="lx">Only when the section is configured</div></div>
+<div class="lr "><span class="ld">07-26</span>
+<div class="lf">From CI: <code>EXPLAIN ANALYZE</code> trips <code>chassert(clock)</code>, inner processors belong to no step</div>
+<div class="lx">Accounted to the read step</div></div>
+<div class="lr accepted"><span class="ld">08-01</span>
+<div class="lf">Blocker: the pushdown is an oracle through <code>read_rows</code></div>
+<div class="lx"><span class="tg">accepted</span>“This is expected but unavoidable.”</div></div></div>
+<div class="stack">
+<div class="tile sm">
+<div class="k"><code>StorageSystemUserQueryLog.cpp</code></div>
+<div class="v">131 → 435<small>lines</small></div>
+<div class="d">from the first commit to the merge; the pushdown alone is a net 226</div></div>
+<div class="tile sm">
+<div class="k">Source files touched</div>
+<div class="v">8<small>against 16</small></div>
+<div class="d">and none of them in the shared engine</div></div></div></div></div></div></section>
+
+<section class="slide" aria-label="Slide 11 of 19">
+<div class="frame">
+<div class="bar" style="width:57.89%"></div>
+<div class="eyebrow"><span>A design change inside attempt 3 · 2026-07-14</span></div>
+<h1>A perfect barrier is a full scan: letting the safe predicates through</h1>
+<p class="sub">The first version put nothing but the user filter into the internal query. Looking up one <code>query_id</code> from today read the whole retained log.</p>
+<div class="body">
+<div class="grid g2">
+<div class="stack">
+<div class="q bot ">
+<p>Because <code>SELECT</code> on this table is implicit for every user, this turns routine self-service queries into an unprivileged full-scan path over <code>system.query_log</code>. We should preserve the opaque barrier for unsafe expressions, but still push a vetted subset of safe predicates […] into the inner query</p>
+<div class="by"><span class="tag bot">AI review</span><b>clickhouse-gh</b><span>2026-07-14</span></div></div>
+<div class="col grow">
+<div class="ch">The rule</div>
+<ul>
+<li><b>Push only what cannot fail on a row.</b> A comparison of a column with a constant never throws, so it cannot report on rows the caller will not see. <code>throwIf</code>, arithmetic, a <code>LIKE</code> pattern taken from a cell can.</li>
+<li>Constants are computed by the outer query and inlined as values: <code>today()</code> becomes a date; a subquery or <code>dictGet</code> is never executed with full access.</li>
+<li>The outer filter stays in place and is applied again. <code>LIMIT</code> goes inside only when there is no <code>WHERE</code>.</li></ul></div></div>
+<div class="col">
+<div class="ch">The allow-list: 13 columns, 13 functions</div>
+<div class="chipsm"><code>event_date</code><code>event_time</code><code>event_time_microseconds</code><code>query_start_time</code><code>query_start_time_microseconds</code><code>query_id</code><code>initial_query_id</code><code>type</code><code>query_kind</code><code>is_initial_query</code><code>user</code><code>initial_user</code><code>current_database</code></div>
+<div class="chipsm fn"><code>and</code><code>or</code><code>not</code><code>=</code><code>!=</code><code>&lt;</code><code>&lt;=</code><code>&gt;</code><code>&gt;=</code><code>LIKE</code><code>NOT LIKE</code><code>ILIKE</code><code>NOT ILIKE</code></div>
+<ul>
+<li>The read becomes a <code>SourceStepWithFilter</code>: the optimizer offers it the outer filter, and the step picks the conjuncts it trusts.</li>
+<li>A partition predicate now reads zero rows: <code>event_date &gt; today() + 1</code> prunes every part.</li>
+<li><code>query</code>, <code>exception</code>, <code>Settings</code>, <code>ProfileEvents</code> are not on the list: their values never take part in the inner query.</li></ul></div></div>
+<div class="strip warn"><b>Four days with a typo.</b> The list said <code>lessOrEqual</code>; the function is <code>lessOrEquals</code>, so <code>&lt;=</code> and <code>&gt;=</code> were silently not pushed. An allow-list fails closed: the typo cost speed, not secrecy.</div></div></div></section>
+
+<section class="slide" aria-label="Slide 12 of 19">
+<div class="frame">
+<div class="bar" style="width:63.16%"></div>
+<div class="eyebrow"><span>The last blocker · 2026-08-01 → 2026-08-02</span></div>
+<h1>The pushdown itself is an oracle, and that was accepted</h1>
+<p class="sub">Every pushed predicate narrows the scan before the user filter, so the number of rows a query reads depends on rows the caller cannot see — and <code>read_rows</code> of that query is in the caller&#x27;s own log.</p>
+<div class="body">
+<div class="grid g-23b">
+<div class="stack fill">
+<div class="q bot ">
+<p>A user can run a probe such as <code>SELECT count() FROM system.user_query_log WHERE query_id = &#x27;victim-id&#x27;</code>, then inspect that probe query&#x27;s own <code>read_rows</code> / runtime via their next <code>system.user_query_log</code> lookup […] The safest fix is to stop pushing outer predicates into the inner query and keep them above the opaque <code>ReadFromPreparedSource</code> barrier.</p>
+<div class="by"><span class="tag bot">AI review</span><b>clickhouse-gh</b><span>2026-08-01</span><span class="wh">verdict: changes requested</span></div></div>
+<div class="q bot ">
+<p>I don&#x27;t think the current allow-list can make this safe: even “harmless” columns like <code>query_id</code>, <code>user</code>, <code>initial_user</code>, <code>current_database</code>, or <code>event_date</code> leak whether matching foreign rows exist once their effect is observable through <code>read_rows</code> / runtime.</p>
+<div class="by"><span class="tag bot">AI review</span><b>clickhouse-gh</b><span>2026-08-01</span><span class="wh">the review thread on the same line</span></div></div></div>
+<div class="stack">
+<div class="q human big">
+<p>This is expected but unavoidable.</p>
+<div class="by"><span class="tag human">Reply</span><b>Alexey Milovidov</b><span>2026-08-02, 15:39 UTC</span><span class="wh">merged 34 minutes later</span></div></div>
+<div class="grid g2 tight2">
+<div class="col">
+<div class="ch">What the decision accepts</div>
+<ul>
+<li>From its own <code>read_rows</code> or timing, a caller can learn <b>whether rows matching a predicate over the 13 columns exist</b>: that a query id is real, that a user was active on a date.</li></ul></div>
+<div class="col">
+<div class="ch">What it does not</div>
+<ul>
+<li>Any expression over the query text, the settings or the exceptions of other users.</li>
+<li>Any expression that can throw on a row.</li></ul></div></div>
+<div class="strip"><b>The alternative on the table</b> was the first version again: no leak through statistics, and a full scan of the query log for every lookup by every user.</div></div></div></div></div></section>
+
+<section class="slide" aria-label="Slide 13 of 19">
+<div class="frame">
+<div class="bar" style="width:68.42%"></div>
+<div class="eyebrow"><span>2026-08-02 · ClickHouse 26.8 · <a href="https://github.com/ClickHouse/ClickHouse/pull/110156" target="_blank" rel="noopener">#110156</a></span></div>
+<h1>What merged: a table engine, one internal query, and a short allow-list</h1>
+<p class="sub">The whole feature is this statement, built as text for every read, parsed, and run under a context that the caller cannot influence.</p>
+<div class="body">
+<div class="grid g-23">
+<div class="stack">
+<pre class="code big"><span class="cin">SELECT &lt;the columns the caller asked for&gt;
+FROM system.query_log                   <span class="cm">-- the configured query log table</span>
+WHERE if(initial_user != &#x27;&#x27;, initial_user, user) = <mark>&#x27;&lt;caller&gt;&#x27;</mark>
+  AND (&lt;vetted conjuncts of the caller&#x27;s WHERE&gt;)
+LIMIT n                                 <span class="cm">-- only if the caller has no WHERE</span>
+
+<span class="cm">-- then: cast to the declared columns, LowCardinality removed</span>
+<span class="cm">-- then: handed to the outer plan as one source step</span></span></pre>
+<div class="strip credit"><b>Credit.</b> The changelog entry reads: “The original implementation and the idea belong to Yue Ni (@niyue), #104462.” The integration test for distributed queries is taken from that pull request, and so are the <code>initial_user</code> filter and the <code>LowCardinality</code> finding.</div></div>
+<div class="col">
+<div class="ch">Properties</div>
+<ul>
+<li>No grant is needed: <code>SELECT</code> is implicit while <code>query_log.enable_user_query_log</code> is on, which is the default.</li>
+<li>The caller needs no access to <code>system.query_log</code>, and gets none.</li>
+<li>Before the first flush, and when no query log is configured, the table is empty rather than an error.</li>
+<li><code>SHOW CREATE TABLE</code> shows <code>ENGINE = SystemUserQueryLog</code>; <code>CREATE</code>, <code>RENAME</code> and <code>DROP</code> are refused as for any system table.</li>
+<li>A query log that delegates to another server, such as <code>Distributed</code>, is refused with <code>BAD_ARGUMENTS</code>.</li>
+<li><code>clickhouse-local</code>: the table always exists; it is empty unless a query log is configured.</li></ul></div></div></div></div></section>
+
+<section class="slide" aria-label="Slide 14 of 19">
+<div class="frame">
+<div class="bar" style="width:73.68%"></div>
+<div class="eyebrow"><span>Attempt 2 against attempt 3</span></div>
+<h1>“Simplified” did not mean smaller. It meant contained.</h1>
+<p class="sub">The merged version has more code than the one it replaced. The difference is where the code lives, and who has to know about the feature afterwards.</p>
+<div class="body">
+<div class="stack">
+<div class="card ">
+<div class="card-h">
+<div class="card-t">Lines of code added, by where they live (tests and docs excluded)</div><span class="lg"><i class="sw" style="background:#437EEF"></i>the table&#x27;s own storage class</span><span class="lg"><i class="sw" style="background:#808691"></i>wiring: attach, access control, config</span><span class="lg"><i class="sw" style="background:#F55A00"></i>shared engine code</span>
+<button class="tbl-btn" type="button" aria-pressed="false">Table</button></div>
+<div class="card-b">
+<svg viewBox="0 0 1000 268" role="img" aria-label="Lines of code added by attempts 2 and 3, by where the code lives" preserveAspectRatio="xMidYMid meet"><line x1="250.0" y1="20.0" x2="250.0" y2="226.0" class="grid"/><text x="250.0" y="246.0" class="ax" text-anchor="middle">0</text><line x1="371.4" y1="20.0" x2="371.4" y2="226.0" class="grid"/><text x="371.4" y="246.0" class="ax" text-anchor="middle">100</text><line x1="492.9" y1="20.0" x2="492.9" y2="226.0" class="grid"/><text x="492.9" y="246.0" class="ax" text-anchor="middle">200</text><line x1="614.3" y1="20.0" x2="614.3" y2="226.0" class="grid"/><text x="614.3" y="246.0" class="ax" text-anchor="middle">300</text><line x1="735.7" y1="20.0" x2="735.7" y2="226.0" class="grid"/><text x="735.7" y="246.0" class="ax" text-anchor="middle">400</text><line x1="857.1" y1="20.0" x2="857.1" y2="226.0" class="grid"/><text x="857.1" y="246.0" class="ax" text-anchor="middle">500</text><text x="938.0" y="246.0" class="lbs">lines added</text><text x="0.0" y="59.0" class="gh">Attempt 2 · #104462</text><text x="0.0" y="75.0" class="lbs">a view with a security barrier</text>
+<g class="row" tabindex="0" data-tip="{&quot;t&quot;: &quot;#104462 \u00b7 wiring: attach, access control, config&quot;, &quot;r&quot;: [[&quot;lines added&quot;, &quot;193&quot;, &quot;#808691&quot;], [&quot;files&quot;, &quot;5&quot;, &quot;&quot;]]}"><rect x="250.0" y="51.0" width="233.4" height="22" rx="4" fill="#808691"/><text x="250.0" y="91.0" class="vl">193<tspan class="lbs" dx="6">in 5 files</tspan></text></g>
+<g class="row" tabindex="0" data-tip="{&quot;t&quot;: &quot;#104462 \u00b7 shared engine code&quot;, &quot;r&quot;: [[&quot;lines added&quot;, &quot;161&quot;, &quot;#F55A00&quot;], [&quot;files&quot;, &quot;11&quot;, &quot;&quot;]]}"><rect x="485.4" y="51.0" width="193.5" height="22" rx="4" fill="#F55A00"/><text x="487.4" y="91.0" class="vl">161<tspan class="lbs" dx="6">in 11 files</tspan></text></g><text x="689.9" y="66.0" class="vl">354 lines</text><text x="0.0" y="163.0" class="gh">Attempt 3 · #110156</text><text x="0.0" y="179.0" class="lbs">a table engine</text>
+<g class="row" tabindex="0" data-tip="{&quot;t&quot;: &quot;#110156 \u00b7 the table&#x27;s own storage class&quot;, &quot;r&quot;: [[&quot;lines added&quot;, &quot;475&quot;, &quot;#437EEF&quot;], [&quot;files&quot;, &quot;2&quot;, &quot;&quot;]]}"><rect x="250.0" y="155.0" width="575.8" height="22" rx="4" fill="#437EEF"/><text x="250.0" y="195.0" class="vl">475<tspan class="lbs" dx="6">in 2 files</tspan></text></g>
+<g class="row" tabindex="0" data-tip="{&quot;t&quot;: &quot;#110156 \u00b7 wiring: attach, access control, config&quot;, &quot;r&quot;: [[&quot;lines added&quot;, &quot;60&quot;, &quot;#808691&quot;], [&quot;files&quot;, &quot;6&quot;, &quot;&quot;]]}"><rect x="827.8" y="155.0" width="70.9" height="22" rx="4" fill="#808691"/><text x="829.8" y="195.0" class="vl">60<tspan class="lbs" dx="6">in 6 files</tspan></text></g><text x="909.6" y="170.0" class="vl">535 lines</text></svg>
+<div class="tbl">
+<table>
+<thead>
+<tr><th>Pull request</th><th>Where</th><th class="num">Lines added</th><th class="num">Files</th></tr></thead>
+<tbody>
+<tr><td>#104462</td><td>wiring: attach, access control, config</td><td class="num">193</td><td class="num">5</td></tr>
+<tr><td>#104462</td><td>shared engine code</td><td class="num">161</td><td class="num">11</td></tr>
+<tr><td>#110156</td><td>the table&#x27;s own storage class</td><td class="num">475</td><td class="num">2</td></tr>
+<tr><td>#110156</td><td>wiring: attach, access control, config</td><td class="num">60</td><td class="num">6</td></tr></tbody></table></div></div></div>
+<div class="grid g3 tiles-s">
+<div class="tile sm">
+<div class="k">Shared engine files that know about the feature</div>
+<div class="v">11 → 0</div>
+<div class="d"><code>StorageView</code>, <code>Planner</code>, <code>QueryAnalyzer</code>, <code>InterpreterCreateQuery</code>, <code>InterpreterRenameQuery</code>, <code>DatabaseCatalog</code>, <code>DatabaseOnDisk</code>, …</div></div>
+<div class="tile sm">
+<div class="k">New concepts in the codebase</div>
+<div class="v">2 → 0</div>
+<div class="d">“security barrier views” and “reserved table names”</div></div>
+<div class="tile sm">
+<div class="k">Days in review</div>
+<div class="v">87 → 21</div>
+<div class="d">29 and 12 review threads</div></div></div></div></div></div></section>
+
+<section class="slide" aria-label="Slide 15 of 19">
+<div class="frame">
+<div class="bar" style="width:78.95%"></div>
+<div class="eyebrow"><span>Epilogue 1 · 2026-08-01 · <a href="https://github.com/ClickHouse/ClickHouse/pull/112847" target="_blank" rel="noopener">#112847</a></span></div>
+<h1>If the built-in view leaked, so does every view a user builds the same way</h1>
+<p class="sub">The comment of 2026-07-12 — “all SQL SECURITY (other than INVOKER) views” — became a pull request of its own, the day before the table was merged.</p>
+<div class="body">
+<div class="grid g2">
+<div class="stack">
+<pre class="code "><span class="cin">CREATE VIEW user_query_log
+  DEFINER = default SQL SECURITY DEFINER
+AS SELECT * FROM system.query_log
+   WHERE user = currentUser();
+GRANT SELECT ON user_query_log TO alice;
+
+<span class="cm">-- as alice, who has no grant on system.query_log</span>
+SELECT event_time FROM user_query_log
+WHERE <mark>throwIf(query LIKE &#x27;%some probe%&#x27;, &#x27;DISCLOSED&#x27;)</mark>;
+<span class="cm">-- DB::Exception: DISCLOSED ... While executing MergeTreeSelect</span>
+
+<span class="cm">-- an exception message carries the value itself</span>
+SELECT * FROM v_secrets
+WHERE <mark>if(owner = &#x27;alice&#x27;, 1, toUInt8(secret))</mark> = 1;
+<span class="cm">-- DB::Exception: Cannot parse string &#x27;TOP-SECRET-BOB-42&#x27; as UInt8</span></span></pre>
+<div class="q human tight">
+<p>I wonder which other cases we should cover with a security barrier beyond rows being filtered</p>
+<div class="by"><span class="tag human">Review</span><b>Algunenano</b><span>2026-08-04</span></div></div></div>
+<div class="stack">
+<div class="col grow">
+<div class="ch">The first fix: a flag on every plan step</div>
+<ul>
+<li><code>IQueryPlanStep</code> gets <code>security_barrier</code>; every step of a view that can drop rows is marked; every optimization that moves something down the plan has to look for the mark. The passes that had to learn it:</li></ul>
+<div class="chipsm pass"><code>filter push-down</code><code>filter merging</code><code>expression merging</code><code>filter into JOIN condition</code><code>PREWHERE</code><code>primary key analysis</code><code>read in order</code><code>top-K</code><code>top-K through JOIN</code><code>JOIN runtime filters</code><code>LIMIT push-down</code><code>projections</code><code>vector search</code><code>volume-reducing functions</code></div>
+<ul>
+<li>Fencing expressions was not enough. Index analysis reaches the source by another route and skips granules by the values of hidden rows, so <code>read_rows</code> tells the caller whether such a row exists: ten more walks to fence.</li></ul></div>
+<div class="grid g3 tiles-s">
+<div class="tile sm">
+<div class="k">Commits</div>
+<div class="v">164</div>
+<div class="d">in 60 days</div></div>
+<div class="tile sm">
+<div class="k">Code</div>
+<div class="v">+1,800</div>
+<div class="d">lines in 52 files</div></div>
+<div class="tile sm">
+<div class="k">Tests</div>
+<div class="v">+4,943</div>
+<div class="d">lines; not merged</div></div></div></div></div></div></div></section>
+
+<section class="slide" aria-label="Slide 16 of 19">
+<div class="frame">
+<div class="bar" style="width:84.21%"></div>
+<div class="eyebrow"><span>Epilogue 1 · 2026-09-25 · <a href="https://github.com/ClickHouse/ClickHouse/pull/122330" target="_blank" rel="noopener">#122330</a></span></div>
+<h1>The same comment, one level up: do not teach every optimization — hide the plan</h1>
+<p class="sub">A flag is allow-by-default: each pass must remember to check it. During one merge of <code>master</code>, a reworked walk in <code>updateQueryConditionCache</code> dropped the check, and it had to be put back by hand.</p>
+<div class="body">
+<div class="grid g-23b">
+<div class="stack fill">
+<div class="q human ">
+<p>I believe there could be a better fix. If we just wrap a view with <code>SQL SECURITY</code> into a special read step, it would not be transparent to all optimizations, which would resolve the issue. We could explicitly list these steps among the optimizations that are safe to perform (for example, limit pushdown), and this should be better and safer than explicitly checking in all other optimizations</p>
+<div class="by"><span class="tag human">Review</span><b>vdimir</b><span>2026-09-25</span><span class="wh">changes requested on #112847</span></div></div>
+<div class="q human tight">
+<p>Checks look fragile, especially the AST one, since the query may be more complex. Why not just consider all views with sql security sealed?</p>
+<div class="by"><span class="tag human">Review</span><b>vdimir</b><span>2026-09-28</span><span class="wh">kept as is: a column-restricting wrapper would become a full scan</span></div></div>
+<div class="q human tight">
+<p>No, it is not for backport. A security hardening for a scenario that ought to be secure, but was not guaranteed.</p>
+<div class="by"><span class="tag human">Review</span><b>Alexey Milovidov</b><span>2026-10-01</span></div></div></div>
+<div class="card ">
+<div class="card-h">
+<div class="card-t">Two fixes for the same leak</div><span class="lg"><i class="sw" style="background:#F55A00"></i>flag on every step · closed</span><span class="lg"><i class="sw" style="background:#437EEF"></i>sealed step · merged</span>
+<button class="tbl-btn" type="button" aria-pressed="false">Table</button></div>
+<div class="card-b">
+<svg viewBox="0 0 560 318" role="img" aria-label="Size of the two fixes for SQL SECURITY views" preserveAspectRatio="xMidYMid meet"><text x="0.0" y="39.0" class="lb">Lines of code added</text><line x1="176.0" y1="18.0" x2="176.0" y2="58.0" class="base"/>
+<g class="row" tabindex="0" data-tip="{&quot;t&quot;: &quot;Lines of code added&quot;, &quot;r&quot;: [[&quot;a flag on every plan step, #112847&quot;, &quot;1,800&quot;, &quot;#F55A00&quot;]]}"><rect class="rowbg" x="176" y="20.0" width="384" height="16" rx="3"/><path d="M177.0 22.0 h290.0 a4 4 0 0 1 4 4 v4 a4 4 0 0 1 -4 4 h-290.0 z" fill="#F55A00"/><text x="478.0" y="32.5" class="vl">1,800</text></g>
+<g class="row" tabindex="0" data-tip="{&quot;t&quot;: &quot;Lines of code added&quot;, &quot;r&quot;: [[&quot;a sealed step, #122330&quot;, &quot;230&quot;, &quot;#437EEF&quot;]]}"><rect class="rowbg" x="176" y="38.0" width="384" height="16" rx="3"/><path d="M177.0 40.0 h33.6 a4 4 0 0 1 4 4 v4 a4 4 0 0 1 -4 4 h-33.6 z" fill="#437EEF"/><text x="221.6" y="50.5" class="vl">230</text></g><text x="0.0" y="97.0" class="lb">Code files touched</text><line x1="176.0" y1="76.0" x2="176.0" y2="116.0" class="base"/>
+<g class="row" tabindex="0" data-tip="{&quot;t&quot;: &quot;Code files touched&quot;, &quot;r&quot;: [[&quot;a flag on every plan step, #112847&quot;, &quot;52&quot;, &quot;#F55A00&quot;]]}"><rect class="rowbg" x="176" y="78.0" width="384" height="16" rx="3"/><path d="M177.0 80.0 h290.0 a4 4 0 0 1 4 4 v4 a4 4 0 0 1 -4 4 h-290.0 z" fill="#F55A00"/><text x="478.0" y="90.5" class="vl">52</text></g>
+<g class="row" tabindex="0" data-tip="{&quot;t&quot;: &quot;Code files touched&quot;, &quot;r&quot;: [[&quot;a sealed step, #122330&quot;, &quot;22&quot;, &quot;#437EEF&quot;]]}"><rect class="rowbg" x="176" y="96.0" width="384" height="16" rx="3"/><path d="M177.0 98.0 h120.4 a4 4 0 0 1 4 4 v4 a4 4 0 0 1 -4 4 h-120.4 z" fill="#437EEF"/><text x="308.4" y="108.5" class="vl">22</text></g><text x="0.0" y="155.0" class="lb">Lines of tests added</text><line x1="176.0" y1="134.0" x2="176.0" y2="174.0" class="base"/>
+<g class="row" tabindex="0" data-tip="{&quot;t&quot;: &quot;Lines of tests added&quot;, &quot;r&quot;: [[&quot;a flag on every plan step, #112847&quot;, &quot;4,943&quot;, &quot;#F55A00&quot;]]}"><rect class="rowbg" x="176" y="136.0" width="384" height="16" rx="3"/><path d="M177.0 138.0 h290.0 a4 4 0 0 1 4 4 v4 a4 4 0 0 1 -4 4 h-290.0 z" fill="#F55A00"/><text x="478.0" y="148.5" class="vl">4,943</text></g>
+<g class="row" tabindex="0" data-tip="{&quot;t&quot;: &quot;Lines of tests added&quot;, &quot;r&quot;: [[&quot;a sealed step, #122330&quot;, &quot;498&quot;, &quot;#437EEF&quot;]]}"><rect class="rowbg" x="176" y="154.0" width="384" height="16" rx="3"/><path d="M177.0 156.0 h25.6 a4 4 0 0 1 4 4 v4 a4 4 0 0 1 -4 4 h-25.6 z" fill="#437EEF"/><text x="213.6" y="166.5" class="vl">498</text></g><text x="0.0" y="213.0" class="lb">Commits</text><line x1="176.0" y1="192.0" x2="176.0" y2="232.0" class="base"/>
+<g class="row" tabindex="0" data-tip="{&quot;t&quot;: &quot;Commits&quot;, &quot;r&quot;: [[&quot;a flag on every plan step, #112847&quot;, &quot;164&quot;, &quot;#F55A00&quot;]]}"><rect class="rowbg" x="176" y="194.0" width="384" height="16" rx="3"/><path d="M177.0 196.0 h290.0 a4 4 0 0 1 4 4 v4 a4 4 0 0 1 -4 4 h-290.0 z" fill="#F55A00"/><text x="478.0" y="206.5" class="vl">164</text></g>
+<g class="row" tabindex="0" data-tip="{&quot;t&quot;: &quot;Commits&quot;, &quot;r&quot;: [[&quot;a sealed step, #122330&quot;, &quot;29&quot;, &quot;#437EEF&quot;]]}"><rect class="rowbg" x="176" y="212.0" width="384" height="16" rx="3"/><path d="M177.0 214.0 h48.0 a4 4 0 0 1 4 4 v4 a4 4 0 0 1 -4 4 h-48.0 z" fill="#437EEF"/><text x="236.0" y="224.5" class="vl">29</text></g><text x="0.0" y="271.0" class="lb">Days open</text><line x1="176.0" y1="250.0" x2="176.0" y2="290.0" class="base"/>
+<g class="row" tabindex="0" data-tip="{&quot;t&quot;: &quot;Days open&quot;, &quot;r&quot;: [[&quot;a flag on every plan step, #112847&quot;, &quot;60&quot;, &quot;#F55A00&quot;]]}"><rect class="rowbg" x="176" y="252.0" width="384" height="16" rx="3"/><path d="M177.0 254.0 h290.0 a4 4 0 0 1 4 4 v4 a4 4 0 0 1 -4 4 h-290.0 z" fill="#F55A00"/><text x="478.0" y="264.5" class="vl">60</text></g>
+<g class="row" tabindex="0" data-tip="{&quot;t&quot;: &quot;Days open&quot;, &quot;r&quot;: [[&quot;a sealed step, #122330&quot;, &quot;6&quot;, &quot;#437EEF&quot;]]}"><rect class="rowbg" x="176" y="270.0" width="384" height="16" rx="3"/><path d="M177.0 272.0 h25.4 a4 4 0 0 1 4 4 v4 a4 4 0 0 1 -4 4 h-25.4 z" fill="#437EEF"/><text x="213.4" y="282.5" class="vl">6</text></g></svg>
+<div class="tbl">
+<table>
+<thead>
+<tr><th></th><th class="num">Flag on every plan step (#112847, closed)</th><th class="num">Sealed step (#122330, merged)</th></tr></thead>
+<tbody>
+<tr><td>Lines of code added</td><td class="num">1,800</td><td class="num">230</td></tr>
+<tr><td>Code files touched</td><td class="num">52</td><td class="num">22</td></tr>
+<tr><td>Lines of tests added</td><td class="num">4,943</td><td class="num">498</td></tr>
+<tr><td>Commits</td><td class="num">164</td><td class="num">29</td></tr>
+<tr><td>Days open</td><td class="num">60</td><td class="num">6</td></tr></tbody></table></div></div>
+<div class="card-n">Each row has its own scale. <code>ReadFromSealedViewStep</code> was merged on 2026-10-01, in 26.10. A view that is a plain projection of a table hides no rows and stays transparent, so it keeps its push-down.</div></div></div></div></div></section>
+
+<section class="slide" aria-label="Slide 17 of 19">
+<div class="frame">
+<div class="bar" style="width:89.47%"></div>
+<div class="eyebrow"><span>Epilogue 2 · 2026-10-16 → 2026-11-18 · <a href="https://github.com/ClickHouse/ClickHouse/pull/126334" target="_blank" rel="noopener">#126334</a>, <a href="https://github.com/ClickHouse/ClickHouse/pull/130654" target="_blank" rel="noopener">#130654</a></span></div>
+<h1>“My queries” was defined four times</h1>
+<p class="sub">Once the views were sealed, the query log itself became the next channel: what a <code>DEFINER</code> view reads on behalf of the caller must be logged somewhere, and the caller reads the log.</p>
+<div class="body">
+<div class="grid g-32b">
+<div class="sts">
+<div class="st">
+<div class="st-d"><b>2025-06-25</b><span>the issue</span></div>
+<div class="st-b">
+<pre class="code "><span class="cin">user = currentUser()</span></pre>
+<p>The obvious reading of “my queries”.</p></div></div>
+<div class="st">
+<div class="st-d"><b>2026-06-20</b><span>attempt 2</span></div>
+<div class="st-b">
+<pre class="code "><span class="cin">if(initial_user != &#x27;&#x27;,
+   initial_user, user)
+  = currentUser()</span></pre>
+<p>On a shard a distributed query is logged under the user of the cluster, often <code>default</code>. The caller could not see those rows, and <code>default</code> could see everyone&#x27;s.</p></div></div>
+<div class="st">
+<div class="st-d"><b>2026-08-02</b><span>26.8</span></div>
+<div class="st-b">
+<pre class="code "><span class="cin">if(initial_user != &#x27;&#x27;,
+   initial_user, user)
+  = &#x27;&lt;caller&gt;&#x27;</span></pre>
+<p>The same predicate, but the name is a literal taken from the client info, and the query runs without a user.</p></div></div>
+<div class="st">
+<div class="st-d"><b>2026-11-18</b><span>26.11</span></div>
+<div class="st-b">
+<pre class="code "><span class="cin">… = &#x27;&lt;caller&gt;&#x27;
+  AND is_initial_query = 1</span></pre>
+<p>Bodies of <code>DEFINER</code> views are now logged as child rows that carry the caller&#x27;s <code>initial_user</code> and list what the view reads. A forwarded name is trusted only if it is the authenticated one. Shard rows are hidden again: backward incompatible.</p></div></div></div>
+<div class="stack fill">
+<div class="q human ">
+<p>The option and the <code>query_access_info_is_hidden</code> column exist only because the body&#x27;s access info is merged into the caller&#x27;s <code>query_log</code> row. Once merged, something must mark the row, and the marker drags in the reader filters, the <code>NULL</code> handling and the option that ships the fix disabled.</p>
+<p>Instead, log the body […] as a child row, like distributed execution already does</p>
+<div class="by"><span class="tag human">Review</span><b>vdimir</b><span>2026-11-10</span><span class="wh">on #126334</span></div></div>
+<div class="q human tight">
+<p>2 is the right path to me</p>
+<div class="by"><span class="tag human">Review</span><b>pufit</b><span>2026-11-17</span><span class="wh">the author of <code>SQL SECURITY</code>, asked to choose between the marker and the child rows</span></div></div>
+<div class="strip">
+<div><b>Same shape again.</b> A marker column with a reader filter and a default-off option is a list of checks. A child row uses columns that already mean exactly this.</div></div></div></div></div></div></section>
+
+<section class="slide" aria-label="Slide 18 of 19">
+<div class="frame">
+<div class="bar" style="width:94.74%"></div>
+<div class="eyebrow"><span>What repeated</span></div>
+<h1>Four reimplementations, one pattern</h1>
+<p class="sub">Each time, a design that defended the boundary check by check was replaced by one where the boundary is a structure. And each time the push came from a person asking why.</p>
+<div class="body">
+<div class="prs">
+<div class="pr head"><span></span>
+<div class="pa">Replaced</div><span></span>
+<div class="pb">By</div>
+<div class="pq">The comment that did it</div></div>
+<div class="pr"><span class="pn">1</span>
+<div class="pa">A <code>SystemLog</code> subclass with a view inside</div>
+<div class="arr-r" aria-hidden="true">→</div>
+<div class="pb">A view attached at startup</div>
+<div class="pq">
+<p>“We really only need a view on top of the existing <code>system.query_log</code> table.”</p><span><b>rschu1ze</b> · 2026-03-09</span></div></div>
+<div class="pr"><span class="pn">2</span>
+<div class="pa">A view with a <code>security_barrier</code> flag and a reserved name</div>
+<div class="arr-r" aria-hidden="true">→</div>
+<div class="pb">A table engine with an opaque read</div>
+<div class="pq">
+<p>“Why do we have all those complications?”</p><span><b>Alexey Milovidov</b> · 2026-07-12</span></div></div>
+<div class="pr"><span class="pn">3</span>
+<div class="pa">A <code>security_barrier</code> flag on every plan step</div>
+<div class="arr-r" aria-hidden="true">→</div>
+<div class="pb">One sealed plan step</div>
+<div class="pq">
+<p>“If we just wrap a view with <code>SQL SECURITY</code> into a special read step, it would not be transparent to all optimizations”</p><span><b>vdimir</b> · 2026-09-25</span></div></div>
+<div class="pr"><span class="pn">4</span>
+<div class="pa">A marker column, reader filters and a server option</div>
+<div class="arr-r" aria-hidden="true">→</div>
+<div class="pb">Child rows in <code>system.query_log</code></div>
+<div class="pq">
+<p>“The option and the […] column exist only because the body&#x27;s access info is merged into the caller&#x27;s <code>query_log</code> row.”</p><span><b>vdimir</b> · 2026-11-10</span></div></div></div>
+<div class="grid g3 takes">
+<div class="col">
+<div class="ch">Deny by default</div>
+<p>A list of checks has to be re-verified on every merge of <code>master</code>. A step the optimizer cannot see into does not.</p></div>
+<div class="col">
+<div class="ch">Every opening is an allow-list with a named cost</div>
+<p>The pushdown: 13 columns, 13 functions, constants only. The cost has a name too: <code>read_rows</code>.</p></div>
+<div class="col">
+<div class="ch">Two kinds of review</div>
+<p>34 threads of the automated review on the two feature pull requests found holes and got them fixed. The changes of direction above came from four human comments.</p></div></div></div></div></section>
+
+<section class="slide" aria-label="Slide 19 of 19">
+<div class="frame">
+<div class="bar" style="width:100.00%"></div>
+<div class="eyebrow"><span>Where it is today</span></div>
+<h1>Three releases, one small table</h1>
+<p class="sub">The warmup task shipped as a table that every user can read without a grant, and left behind a rule for every view that hides rows.</p>
+<div class="body">
+<div class="grid g-23">
+<div class="stack">
+<div class="grid g3 tiles-s">
+<div class="tile sm ver">
+<div class="k">26.8</div>
+<div class="v"><code>user_query_log</code></div>
+<div class="d">every user reads their own query log, with no grant and no access to <code>system.query_log</code></div></div>
+<div class="tile sm ver">
+<div class="k">26.10</div>
+<div class="v">Sealed views</div>
+<div class="d"><code>SQL SECURITY DEFINER</code> and <code>NONE</code> views that can hide rows are read through one opaque step</div></div>
+<div class="tile sm ver">
+<div class="k">26.11</div>
+<div class="v">Top-level rows</div>
+<div class="d">what runs under a definer is logged as child rows, and stays out of the caller&#x27;s log</div></div></div>
+<pre class="code big"><span class="cin">SELECT event_time, query_duration_ms, read_rows, query
+FROM system.user_query_log
+WHERE event_date &gt;= yesterday()     <span class="cm">-- pushed down: prunes partitions</span>
+  AND type = &#x27;QueryFinish&#x27;           <span class="cm">-- pushed down</span>
+  AND query ILIKE &#x27;%join%&#x27;           <span class="cm">-- stays above the barrier</span>
+ORDER BY event_time DESC
+LIMIT 10</span></pre></div>
+<div class="col">
+<div class="ch">The trail</div>
+<div class="lks">
+<div class="lk"><span class="lkn"><a href="https://github.com/ClickHouse/ClickHouse/issues/82539" target="_blank" rel="noopener">#82539</a></span><span class="lkt">the issue</span><span class="lkv">2025-06-25</span></div>
+<div class="lk"><span class="lkn"><a href="https://github.com/ClickHouse/ClickHouse/pull/98863" target="_blank" rel="noopener">#98863</a></span><span class="lkt">attempt 1, a view inside a system log</span><span class="lkv">closed</span></div>
+<div class="lk"><span class="lkn"><a href="https://github.com/ClickHouse/ClickHouse/pull/104462" target="_blank" rel="noopener">#104462</a></span><span class="lkt">attempt 2, a view with a security barrier</span><span class="lkv">closed</span></div>
+<div class="lk"><span class="lkn"><a href="https://github.com/ClickHouse/ClickHouse/pull/110156" target="_blank" rel="noopener">#110156</a></span><span class="lkt">attempt 3, the table engine</span><span class="lkv">26.8</span></div>
+<div class="lk"><span class="lkn"><a href="https://github.com/ClickHouse/ClickHouse/pull/112847" target="_blank" rel="noopener">#112847</a></span><span class="lkt">a barrier flag on plan steps</span><span class="lkv">closed</span></div>
+<div class="lk"><span class="lkn"><a href="https://github.com/ClickHouse/ClickHouse/pull/122330" target="_blank" rel="noopener">#122330</a></span><span class="lkt">the sealed view step</span><span class="lkv">26.10</span></div>
+<div class="lk"><span class="lkn"><a href="https://github.com/ClickHouse/ClickHouse/pull/126334" target="_blank" rel="noopener">#126334</a></span><span class="lkt">a marker column in the query log</span><span class="lkv">closed</span></div>
+<div class="lk"><span class="lkn"><a href="https://github.com/ClickHouse/ClickHouse/pull/130654" target="_blank" rel="noopener">#130654</a></span><span class="lkt">child rows in the query log</span><span class="lkv">26.11</span></div></div></div></div></div></div></section>
+<div id="tip" role="tooltip" hidden></div>
+<script>
+(function(){
+  var SITE=true,FOOT="<svg class=\"logo\" viewBox=\"0 0 9 8\" aria-hidden=\"true\"><path d=\"M0,0h1v8h-1z M2,0h1v8h-1z M4,0h1v8h-1z M6,0h1v8h-1z M8,3.25h1v1.5h-1z\"/></svg><span>A long path to <code>system.user_query_log</code></span>";
+  var slides=[].slice.call(document.querySelectorAll('.slide'));
+  function cur(){return Math.max(0,Math.min(slides.length-1,Math.round(window.scrollY/window.innerHeight)));}
+  function go(i){i=Math.max(0,Math.min(slides.length-1,i));window.scrollTo(0,slides[i].offsetTop);}
+  /* The footer is built here and not written into the page, so that its text is not indexed for every slide. */
+  slides.forEach(function(s,i){
+    var f=document.createElement('div');f.className='foot';
+    f.innerHTML='<div class="l">'+FOOT+'</div><div class="r"><button class="nav" type="button" data-go="-1" aria-label="Previous slide">\u2039</button>'+
+      '<span>'+(i+1)+' / '+slides.length+'</span><button class="nav" type="button" data-go="1" aria-label="Next slide">\u203a</button></div>';
+    s.querySelector('.frame').appendChild(f);
+  });
+  /* Deep links: "#7" opens slide 7, and the address follows the slide on screen. */
+  function hashIndex(){var m=/^#(\d+)$/.exec(location.hash);if(!m)return -1;var i=parseInt(m[1],10)-1;return(i>=0&&i<slides.length)?i:-1;}
+  if(SITE){
+    if(hashIndex()>0)go(hashIndex());
+    window.addEventListener('hashchange',function(){var i=hashIndex();if(i>=0&&i!==cur())go(i);});
+    var hashTimer=0;
+    window.addEventListener('scroll',function(){
+      clearTimeout(hashTimer);
+      hashTimer=setTimeout(function(){
+        var want=cur()?'#'+(cur()+1):'';
+        if(location.hash!==want)history.replaceState(null,'',location.pathname+location.search+want);
+      },150);
+    },{passive:true});
+  }
+  document.addEventListener('keydown',function(e){
+    if(e.altKey||e.ctrlKey||e.metaKey)return;
+    var k=e.key,tag=(e.target.tagName||'').toUpperCase(),act=(tag==='BUTTON'||tag==='A');
+    if(k==='ArrowRight'||k==='ArrowDown'||k==='PageDown'||(k===' '&&!act&&!e.shiftKey)){go(cur()+1);e.preventDefault();}
+    else if(k==='ArrowLeft'||k==='ArrowUp'||k==='PageUp'||(k===' '&&!act&&e.shiftKey)){go(cur()-1);e.preventDefault();}
+    else if(k==='Home'){go(0);e.preventDefault();}
+    else if(k==='End'){go(slides.length-1);e.preventDefault();}
+  });
+  document.addEventListener('click',function(e){
+    tipEl.hidden=true;
+    var b=e.target.closest&&e.target.closest('.nav');
+    if(b){go(cur()+parseInt(b.getAttribute('data-go'),10));return;}
+    var t=e.target.closest&&e.target.closest('.tbl-btn');
+    if(t){var c=t.closest('.card'),on=c.classList.toggle('show-tbl');t.setAttribute('aria-pressed',on?'true':'false');t.textContent=on?'Chart':'Table';}
+  });
+  var wheelLock=0,wheelAcc=0,wheelLast=0;
+  window.addEventListener('wheel',function(e){
+    if(e.ctrlKey)return;
+    if(e.target.closest&&e.target.closest('.show-tbl .tbl'))return;
+    e.preventDefault();
+    var now=Date.now();
+    if(now-wheelLast>250)wheelAcc=0;
+    wheelLast=now;
+    if(now<wheelLock)return;
+    wheelAcc+=e.deltaY;
+    if(Math.abs(wheelAcc)<24)return;
+    go(cur()+(wheelAcc>0?1:-1));
+    wheelAcc=0;wheelLock=now+650;
+  },{passive:false});
+  var tipEl=document.getElementById('tip');
+  function show(el,x,y){
+    var d;try{d=JSON.parse(el.getAttribute('data-tip'));}catch(err){return;}
+    tipEl.textContent='';
+    var t=document.createElement('div');t.className='tt';t.textContent=d.t;tipEl.appendChild(t);
+    (d.r||[]).forEach(function(r){
+      var row=document.createElement('div');row.className='tr';
+      var k=document.createElement('i');k.className='tk';if(r[2])k.style.background=r[2];else k.style.visibility='hidden';
+      var v=document.createElement('b');v.textContent=r[1];
+      var l=document.createElement('span');l.textContent=r[0];
+      row.appendChild(k);row.appendChild(v);row.appendChild(l);tipEl.appendChild(row);
+    });
+    tipEl.hidden=false;
+    var w=tipEl.offsetWidth,h=tipEl.offsetHeight,left=x+14,top=y+16;
+    if(left+w>window.innerWidth-8)left=x-w-14;
+    if(top+h>window.innerHeight-8)top=y-h-14;
+    tipEl.style.left=Math.max(8,left)+'px';tipEl.style.top=Math.max(8,top)+'px';
+  }
+  document.addEventListener('pointermove',function(e){
+    var el=e.target.closest&&e.target.closest('[data-tip]');
+    if(el)show(el,e.clientX,e.clientY);else tipEl.hidden=true;
+  });
+  document.addEventListener('pointerleave',function(){tipEl.hidden=true;});
+  document.addEventListener('focusin',function(e){
+    var el=e.target.closest&&e.target.closest('[data-tip]');
+    if(el){var r=el.getBoundingClientRect();show(el,r.left+r.width/2,r.top+r.height/2);}
+  });
+  document.addEventListener('focusout',function(){tipEl.hidden=true;});
+  window.addEventListener('scroll',function(){tipEl.hidden=true;},{passive:true});
+})();
+</script>
+</body>
+</html>

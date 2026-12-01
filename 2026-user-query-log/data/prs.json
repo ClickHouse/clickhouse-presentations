@@ -1,0 +1,1113 @@
+{
+ "issue": {
+  "author": "alexey-milovidov",
+  "closed_at": "2026-08-02T16:13:28Z",
+  "created_at": "2025-06-25T00:55:39Z",
+  "number": 82539,
+  "title": "A new system table, `user_query_log`"
+ },
+ "prs": {
+  "104462": {
+   "additions": 1124,
+   "author": "niyue",
+   "by_kind": {
+    "code": {
+     "add": 354,
+     "del": 8,
+     "files": 16
+    },
+    "docs": {
+     "add": 59,
+     "del": 0,
+     "files": 2
+    },
+    "tests": {
+     "add": 711,
+     "del": 0,
+     "files": 18
+    }
+   },
+   "by_where": {
+    "shared": {
+     "add": 161,
+     "files": 11
+    },
+    "wiring": {
+     "add": 193,
+     "files": 5
+    }
+   },
+   "changed_files": 36,
+   "closed_at": "2026-08-04T04:53:44Z",
+   "code_files": [
+    [
+     "src/Storages/System/attachSystemTables.cpp",
+     180,
+     0,
+     "wiring"
+    ],
+    [
+     "src/Storages/StorageView.cpp",
+     51,
+     4,
+     "shared"
+    ],
+    [
+     "src/Planner/Planner.cpp",
+     43,
+     0,
+     "shared"
+    ],
+    [
+     "src/Databases/DatabaseOnDisk.cpp",
+     14,
+     2,
+     "shared"
+    ],
+    [
+     "src/Interpreters/InterpreterRenameQuery.cpp",
+     13,
+     0,
+     "shared"
+    ],
+    [
+     "src/Interpreters/InterpreterCreateQuery.cpp",
+     12,
+     0,
+     "shared"
+    ],
+    [
+     "src/Interpreters/DatabaseCatalog.cpp",
+     8,
+     0,
+     "shared"
+    ],
+    [
+     "src/Storages/StorageView.h",
+     8,
+     1,
+     "shared"
+    ],
+    [
+     "programs/server/config.xml",
+     6,
+     0,
+     "wiring"
+    ],
+    [
+     "src/Databases/DatabasesCommon.cpp",
+     6,
+     0,
+     "shared"
+    ],
+    [
+     "programs/local/LocalServer.cpp",
+     3,
+     0,
+     "wiring"
+    ],
+    [
+     "src/Access/ContextAccess.cpp",
+     3,
+     0,
+     "wiring"
+    ],
+    [
+     "src/Interpreters/DatabaseCatalog.h",
+     3,
+     0,
+     "shared"
+    ],
+    [
+     "src/Interpreters/InterpreterSelectQuery.cpp",
+     2,
+     0,
+     "shared"
+    ],
+    [
+     "src/Analyzer/Resolve/QueryAnalyzer.cpp",
+     1,
+     1,
+     "shared"
+    ],
+    [
+     "src/Storages/System/attachSystemTables.h",
+     1,
+     0,
+     "wiring"
+    ]
+   ],
+   "commits": 38,
+   "created_at": "2026-05-09T15:00:10Z",
+   "deletions": 8,
+   "merged_at": null,
+   "number": 104462,
+   "review_comments": 55,
+   "threads": {
+    "alexey-milovidov": 6,
+    "clickhouse-gh[bot]": 22,
+    "niyue": 1
+   },
+   "threads_total": 29,
+   "title": "Add a new system table `user_query_log`"
+  },
+  "110156": {
+   "additions": 1246,
+   "author": "alexey-milovidov",
+   "by_kind": {
+    "code": {
+     "add": 535,
+     "del": 0,
+     "files": 8
+    },
+    "docs": {
+     "add": 58,
+     "del": 0,
+     "files": 2
+    },
+    "tests": {
+     "add": 653,
+     "del": 0,
+     "files": 18
+    }
+   },
+   "by_where": {
+    "own": {
+     "add": 475,
+     "files": 2
+    },
+    "wiring": {
+     "add": 60,
+     "files": 6
+    }
+   },
+   "changed_files": 28,
+   "closed_at": "2026-08-02T16:13:27Z",
+   "code_files": [
+    [
+     "src/Storages/System/StorageSystemUserQueryLog.cpp",
+     435,
+     0,
+     "own"
+    ],
+    [
+     "src/Storages/System/StorageSystemUserQueryLog.h",
+     40,
+     0,
+     "own"
+    ],
+    [
+     "src/Storages/System/attachSystemTables.cpp",
+     33,
+     0,
+     "wiring"
+    ],
+    [
+     "src/Access/AccessControl.h",
+     7,
+     0,
+     "wiring"
+    ],
+    [
+     "src/Access/ContextAccess.cpp",
+     7,
+     0,
+     "wiring"
+    ],
+    [
+     "src/Access/AccessControl.cpp",
+     5,
+     0,
+     "wiring"
+    ],
+    [
+     "programs/local/LocalServer.cpp",
+     4,
+     0,
+     "wiring"
+    ],
+    [
+     "programs/server/config.xml",
+     4,
+     0,
+     "wiring"
+    ]
+   ],
+   "commits": 27,
+   "created_at": "2026-07-12T14:01:31Z",
+   "deletions": 0,
+   "merged_at": "2026-08-02T16:13:27Z",
+   "number": 110156,
+   "review_comments": 26,
+   "threads": {
+    "clickhouse-gh[bot]": 12
+   },
+   "threads_total": 12,
+   "title": "Add a new system table `system.user_query_log`"
+  },
+  "112847": {
+   "additions": 6751,
+   "author": "alexey-milovidov",
+   "by_kind": {
+    "code": {
+     "add": 1800,
+     "del": 167,
+     "files": 52
+    },
+    "docs": {
+     "add": 8,
+     "del": 4,
+     "files": 1
+    },
+    "tests": {
+     "add": 4943,
+     "del": 40,
+     "files": 124
+    }
+   },
+   "by_where": {
+    "shared": {
+     "add": 1736,
+     "files": 46
+    },
+    "wiring": {
+     "add": 64,
+     "files": 6
+    }
+   },
+   "changed_files": 177,
+   "closed_at": "2026-09-30T23:59:35Z",
+   "code_files": [
+    [
+     "src/Storages/StorageView.cpp",
+     830,
+     58,
+     "shared"
+    ],
+    [
+     "src/Planner/PlannerJoinTree.cpp",
+     109,
+     39,
+     "shared"
+    ],
+    [
+     "src/Storages/StorageView.h",
+     82,
+     1,
+     "shared"
+    ],
+    [
+     "src/Processors/QueryPlan/Optimizations/applyParallelReplicas.cpp",
+     63,
+     11,
+     "shared"
+    ],
+    [
+     "src/Processors/QueryPlan/Optimizations/optimizeReadInOrder.cpp",
+     47,
+     16,
+     "shared"
+    ],
+    [
+     "src/Processors/QueryPlan/Optimizations/useDataParallelAggregation.cpp",
+     40,
+     9,
+     "shared"
+    ],
+    [
+     "src/Interpreters/InterpreterSelectQuery.cpp",
+     39,
+     3,
+     "shared"
+    ],
+    [
+     "src/Processors/QueryPlan/Serialization.cpp",
+     32,
+     0,
+     "shared"
+    ],
+    [
+     "src/Processors/QueryPlan/Optimizations/optimizeTree.cpp",
+     28,
+     3,
+     "shared"
+    ],
+    [
+     "src/Processors/QueryPlan/Optimizations/topKThroughJoin.cpp",
+     28,
+     0,
+     "shared"
+    ],
+    [
+     "src/Processors/QueryPlan/Optimizations/filterPushDown.cpp",
+     24,
+     2,
+     "shared"
+    ],
+    [
+     "src/Analyzer/Resolve/QueryAnalyzer.cpp",
+     23,
+     0,
+     "shared"
+    ],
+    [
+     "src/Processors/QueryPlan/Optimizations/mergeExpressions.cpp",
+     21,
+     0,
+     "shared"
+    ],
+    [
+     "src/Processors/QueryPlan/Optimizations/optimizeJoin.cpp",
+     20,
+     6,
+     "shared"
+    ],
+    [
+     "src/Processors/QueryPlan/Optimizations/optimizeTopK.cpp",
+     20,
+     0,
+     "shared"
+    ],
+    [
+     "src/Processors/QueryPlan/IQueryPlanStep.h",
+     19,
+     0,
+     "shared"
+    ],
+    [
+     "src/Processors/QueryPlan/Optimizations/joinRuntimeFilter.cpp",
+     18,
+     0,
+     "shared"
+    ],
+    [
+     "src/Processors/QueryPlan/Optimizations/limitPushDown.cpp",
+     17,
+     1,
+     "shared"
+    ],
+    [
+     "src/Processors/QueryPlan/Optimizations/optimizePrewhere.cpp",
+     17,
+     0,
+     "shared"
+    ],
+    [
+     "src/Processors/QueryPlan/Optimizations/optimizeLimitForAggregationInOrder.cpp",
+     16,
+     3,
+     "shared"
+    ],
+    [
+     "src/Processors/QueryPlan/Optimizations/useVectorSearchWithQuantizedCodes.cpp",
+     16,
+     0,
+     "shared"
+    ],
+    [
+     "src/Core/ServerSettings.cpp",
+     15,
+     0,
+     "wiring"
+    ],
+    [
+     "src/Processors/QueryPlan/Optimizations/useVectorSearch.cpp",
+     15,
+     0,
+     "shared"
+    ],
+    [
+     "src/Processors/QueryPlan/Optimizations/optimizeLazyMaterialization.cpp",
+     14,
+     0,
+     "shared"
+    ],
+    [
+     "src/Processors/QueryPlan/Optimizations/optimizeDirectReadFromTextIndex.cpp",
+     13,
+     0,
+     "shared"
+    ],
+    [
+     "src/Storages/StorageInMemoryMetadata.cpp",
+     13,
+     1,
+     "wiring"
+    ],
+    [
+     "src/Storages/StorageMerge.cpp",
+     13,
+     5,
+     "wiring"
+    ],
+    [
+     "src/Processors/QueryPlan/Optimizations/Utils.cpp",
+     12,
+     0,
+     "shared"
+    ],
+    [
+     "src/Processors/QueryPlan/Optimizations/aggregationBucketTopK.cpp",
+     12,
+     1,
+     "shared"
+    ],
+    [
+     "src/Processors/QueryPlan/Optimizations/updateQueryConditionCache.cpp",
+     12,
+     0,
+     "shared"
+    ],
+    [
+     "src/Processors/QueryPlan/Optimizations/lowerArrayJoinFunction.cpp",
+     11,
+     0,
+     "shared"
+    ],
+    [
+     "src/Processors/QueryPlan/Optimizations/optimizeJoinByShards.cpp",
+     11,
+     1,
+     "shared"
+    ],
+    [
+     "src/Processors/QueryPlan/Optimizations/optimizeJoinLazyIndexing.cpp",
+     11,
+     0,
+     "shared"
+    ],
+    [
+     "src/Storages/StorageMerge.h",
+     11,
+     2,
+     "wiring"
+    ],
+    [
+     "src/Processors/QueryPlan/Optimizations/liftUpFunctions.cpp",
+     10,
+     0,
+     "shared"
+    ],
+    [
+     "src/Processors/QueryPlan/Optimizations/optimizePrimaryKeyConditionAndLimit.cpp",
+     10,
+     1,
+     "shared"
+    ],
+    [
+     "src/Core/ProtocolDefines.h",
+     9,
+     1,
+     "wiring"
+    ],
+    [
+     "src/Processors/QueryPlan/Optimizations/fuseFilterIntoArrayJoin.cpp",
+     9,
+     0,
+     "shared"
+    ],
+    [
+     "src/Processors/QueryPlan/Optimizations/liftUpArrayJoin.cpp",
+     9,
+     0,
+     "shared"
+    ],
+    [
+     "src/Processors/QueryPlan/Optimizations/optimizeGroupByTopK.cpp",
+     9,
+     0,
+     "shared"
+    ],
+    [
+     "src/Processors/QueryPlan/Optimizations/projectionsCommon.cpp",
+     9,
+     0,
+     "shared"
+    ],
+    [
+     "src/Processors/QueryPlan/Optimizations/pushDownVolumeReducingFunctions.cpp",
+     9,
+     0,
+     "shared"
+    ],
+    [
+     "src/Processors/QueryPlan/Optimizations/liftUpUnion.cpp",
+     8,
+     0,
+     "shared"
+    ],
+    [
+     "src/Processors/QueryPlan/Optimizations/applyStreamDisjointness.cpp",
+     7,
+     0,
+     "shared"
+    ],
+    [
+     "src/Processors/QueryPlan/Optimizations/optimizeLazyFinal.cpp",
+     7,
+     0,
+     "shared"
+    ],
+    [
+     "src/Processors/QueryPlan/Optimizations/Utils.h",
+     6,
+     0,
+     "shared"
+    ],
+    [
+     "src/Processors/QueryPlan/Optimizations/splitFilter.cpp",
+     6,
+     0,
+     "shared"
+    ],
+    [
+     "src/Processors/QueryPlan/ReadFromLocalReplica.cpp",
+     6,
+     1,
+     "shared"
+    ],
+    [
+     "src/Processors/QueryPlan/Optimizations/mergeFilterIntoJoinCondition.cpp",
+     5,
+     0,
+     "shared"
+    ],
+    [
+     "src/Processors/QueryPlan/ReadFromLocalReplica.h",
+     5,
+     1,
+     "shared"
+    ],
+    [
+     "src/Functions/dumpColumnStructure.cpp",
+     3,
+     0,
+     "wiring"
+    ],
+    [
+     "src/Planner/findParallelReplicasQuery.cpp",
+     1,
+     1,
+     "shared"
+    ]
+   ],
+   "commits": 164,
+   "created_at": "2026-08-01T02:18:25Z",
+   "deletions": 211,
+   "merged_at": null,
+   "number": 112847,
+   "review_comments": 129,
+   "threads": {
+    "Algunenano": 1,
+    "clickhouse-gh[bot]": 60
+   },
+   "threads_total": 61,
+   "title": "Make SQL SECURITY views an optimization barrier"
+  },
+  "122330": {
+   "additions": 728,
+   "author": "alexey-milovidov",
+   "by_kind": {
+    "code": {
+     "add": 230,
+     "del": 33,
+     "files": 22
+    },
+    "tests": {
+     "add": 498,
+     "del": 78,
+     "files": 11
+    }
+   },
+   "by_where": {
+    "shared": {
+     "add": 228,
+     "files": 20
+    },
+    "wiring": {
+     "add": 2,
+     "files": 2
+    }
+   },
+   "changed_files": 33,
+   "closed_at": "2026-10-01T21:07:55Z",
+   "code_files": [
+    [
+     "src/Storages/StorageView.cpp",
+     182,
+     3,
+     "shared"
+    ],
+    [
+     "src/Planner/PlannerJoinTree.cpp",
+     8,
+     8,
+     "shared"
+    ],
+    [
+     "src/Storages/StorageView.h",
+     8,
+     0,
+     "shared"
+    ],
+    [
+     "src/Interpreters/InterpreterSelectQuery.cpp",
+     5,
+     0,
+     "shared"
+    ],
+    [
+     "src/Analyzer/Resolve/QueryAnalyzer.cpp",
+     4,
+     0,
+     "shared"
+    ],
+    [
+     "src/Processors/QueryPlan/QueryPlan.cpp",
+     4,
+     4,
+     "shared"
+    ],
+    [
+     "src/Processors/QueryPlan/IQueryPlanStep.h",
+     2,
+     1,
+     "shared"
+    ],
+    [
+     "src/Processors/QueryPlan/Optimizations/makeDistributed.cpp",
+     2,
+     2,
+     "shared"
+    ],
+    [
+     "src/Processors/QueryPlan/Profiling/Time/StepIntervalTimings.cpp",
+     2,
+     2,
+     "shared"
+    ],
+    [
+     "src/Interpreters/PreparedSets.cpp",
+     1,
+     1,
+     "shared"
+    ],
+    [
+     "src/Processors/QueryPlan/DistributedPlanSets.cpp",
+     1,
+     1,
+     "shared"
+    ],
+    [
+     "src/Processors/QueryPlan/JoinStepLogical.cpp",
+     1,
+     1,
+     "shared"
+    ],
+    [
+     "src/Processors/QueryPlan/JoinStepLogical.h",
+     1,
+     1,
+     "shared"
+    ],
+    [
+     "src/Processors/QueryPlan/LazyReadReplacingFinalStep.cpp",
+     1,
+     1,
+     "shared"
+    ],
+    [
+     "src/Processors/QueryPlan/LazyReadReplacingFinalStep.h",
+     1,
+     1,
+     "shared"
+    ],
+    [
+     "src/Processors/QueryPlan/Optimizations/applyParallelReplicas.cpp",
+     1,
+     1,
+     "shared"
+    ],
+    [
+     "src/Processors/QueryPlan/Optimizations/materializeQueryPlanReferences.cpp",
+     1,
+     1,
+     "shared"
+    ],
+    [
+     "src/Processors/QueryPlan/Profiling/Analysis/JoinBranchCosts.cpp",
+     1,
+     1,
+     "shared"
+    ],
+    [
+     "src/Processors/QueryPlan/Profiling/Execution/StepProfiler.cpp",
+     1,
+     1,
+     "shared"
+    ],
+    [
+     "src/Processors/QueryPlan/QueryPlanFormat.cpp",
+     1,
+     1,
+     "shared"
+    ],
+    [
+     "src/Storages/StorageMerge.cpp",
+     1,
+     1,
+     "wiring"
+    ],
+    [
+     "src/Storages/StorageMerge.h",
+     1,
+     1,
+     "wiring"
+    ]
+   ],
+   "commits": 29,
+   "created_at": "2026-09-25T20:33:55Z",
+   "deletions": 111,
+   "merged_at": "2026-10-01T21:07:55Z",
+   "number": 122330,
+   "review_comments": 31,
+   "threads": {
+    "clickhouse-gh[bot]": 11,
+    "vdimir": 4
+   },
+   "threads_total": 15,
+   "title": "Read a `SQL SECURITY DEFINER` / `NONE` view through an opaque plan step"
+  },
+  "126334": {
+   "additions": 349,
+   "author": "skuznetsov-clickhouse",
+   "by_kind": {
+    "code": {
+     "add": 187,
+     "del": 17,
+     "files": 14
+    },
+    "docs": {
+     "add": 3,
+     "del": 0,
+     "files": 1
+    },
+    "tests": {
+     "add": 159,
+     "del": 3,
+     "files": 10
+    }
+   },
+   "by_where": {
+    "own": {
+     "add": 42,
+     "files": 1
+    },
+    "shared": {
+     "add": 118,
+     "files": 9
+    },
+    "wiring": {
+     "add": 27,
+     "files": 4
+    }
+   },
+   "changed_files": 25,
+   "closed_at": "2026-11-18T01:25:14Z",
+   "code_files": [
+    [
+     "src/Storages/System/StorageSystemUserQueryLog.cpp",
+     42,
+     7,
+     "own"
+    ],
+    [
+     "src/Storages/StorageView.cpp",
+     39,
+     0,
+     "shared"
+    ],
+    [
+     "src/Interpreters/executeQuery.cpp",
+     26,
+     9,
+     "shared"
+    ],
+    [
+     "src/Interpreters/InsertDependenciesBuilder.cpp",
+     22,
+     0,
+     "shared"
+    ],
+    [
+     "src/Storages/StorageMaterializedView.cpp",
+     16,
+     0,
+     "wiring"
+    ],
+    [
+     "src/Interpreters/Context.cpp",
+     9,
+     0,
+     "shared"
+    ],
+    [
+     "src/Interpreters/QueryLog.cpp",
+     8,
+     0,
+     "shared"
+    ],
+    [
+     "src/Processors/QueryPlan/resolveStorages.cpp",
+     5,
+     0,
+     "shared"
+    ],
+    [
+     "src/Storages/System/attachSystemTables.cpp",
+     5,
+     1,
+     "wiring"
+    ],
+    [
+     "programs/server/config.xml",
+     4,
+     0,
+     "wiring"
+    ],
+    [
+     "src/Interpreters/Context.h",
+     4,
+     0,
+     "shared"
+    ],
+    [
+     "src/Interpreters/SystemLog.h",
+     4,
+     0,
+     "shared"
+    ],
+    [
+     "src/Parsers/ParserCreateQuery.cpp",
+     2,
+     0,
+     "wiring"
+    ],
+    [
+     "src/Interpreters/QueryLogElement.h",
+     1,
+     0,
+     "shared"
+    ]
+   ],
+   "commits": 21,
+   "created_at": "2026-10-16T17:01:52Z",
+   "deletions": 20,
+   "merged_at": null,
+   "number": 126334,
+   "review_comments": 20,
+   "threads": {
+    "clickhouse-gh[bot]": 5,
+    "vdimir": 7
+   },
+   "threads_total": 12,
+   "title": "Restore query-log attribution and prevent user-log metadata exposure"
+  },
+  "130654": {
+   "additions": 563,
+   "author": "groeneai",
+   "by_kind": {
+    "code": {
+     "add": 186,
+     "del": 24,
+     "files": 12
+    },
+    "tests": {
+     "add": 377,
+     "del": 3,
+     "files": 9
+    }
+   },
+   "by_where": {
+    "own": {
+     "add": 18,
+     "files": 1
+    },
+    "shared": {
+     "add": 147,
+     "files": 9
+    },
+    "wiring": {
+     "add": 21,
+     "files": 2
+    }
+   },
+   "changed_files": 21,
+   "closed_at": "2026-11-18T02:19:47Z",
+   "code_files": [
+    [
+     "src/Interpreters/executeQuery.cpp",
+     54,
+     0,
+     "shared"
+    ],
+    [
+     "src/Interpreters/Context.cpp",
+     31,
+     0,
+     "shared"
+    ],
+    [
+     "src/Interpreters/InsertDependenciesBuilder.cpp",
+     27,
+     6,
+     "shared"
+    ],
+    [
+     "src/Interpreters/Context.h",
+     18,
+     0,
+     "shared"
+    ],
+    [
+     "src/Storages/System/StorageSystemUserQueryLog.cpp",
+     18,
+     5,
+     "own"
+    ],
+    [
+     "src/Storages/StorageMaterializedView.cpp",
+     16,
+     0,
+     "wiring"
+    ],
+    [
+     "src/Storages/StorageView.cpp",
+     7,
+     2,
+     "shared"
+    ],
+    [
+     "src/Storages/System/attachSystemTables.cpp",
+     5,
+     1,
+     "wiring"
+    ],
+    [
+     "src/Processors/QueryPlan/resolveStorages.cpp",
+     4,
+     0,
+     "shared"
+    ],
+    [
+     "src/Analyzer/Resolve/QueryAnalyzer.cpp",
+     2,
+     10,
+     "shared"
+    ],
+    [
+     "src/Interpreters/InterpreterDescribeQuery.cpp",
+     2,
+     0,
+     "shared"
+    ],
+    [
+     "src/Interpreters/SystemLog.h",
+     2,
+     0,
+     "shared"
+    ]
+   ],
+   "commits": 10,
+   "created_at": "2026-11-10T23:44:31Z",
+   "deletions": 27,
+   "merged_at": "2026-11-18T02:19:47Z",
+   "number": 130654,
+   "review_comments": 4,
+   "threads": {
+    "clickhouse-gh[bot]": 2
+   },
+   "threads_total": 2,
+   "title": "Log what runs under a SQL SECURITY DEFINER or NONE view as a child query_log row"
+  },
+  "98863": {
+   "additions": 63,
+   "author": "svilen-mihaylov-db",
+   "by_kind": {
+    "code": {
+     "add": 54,
+     "del": 24,
+     "files": 6
+    },
+    "other": {
+     "add": 4,
+     "del": 2,
+     "files": 2
+    },
+    "tests": {
+     "add": 5,
+     "del": 0,
+     "files": 2
+    }
+   },
+   "by_where": {
+    "wiring": {
+     "add": 54,
+     "files": 6
+    }
+   },
+   "changed_files": 10,
+   "closed_at": "2026-04-03T15:13:12Z",
+   "code_files": [
+    [
+     "src/Storages/System/attachViews.cpp",
+     46,
+     20,
+     "wiring"
+    ],
+    [
+     "src/Storages/System/attachSystemTables.cpp",
+     4,
+     1,
+     "wiring"
+    ],
+    [
+     "programs/local/LocalServer.cpp",
+     1,
+     1,
+     "wiring"
+    ],
+    [
+     "programs/server/Server.cpp",
+     1,
+     1,
+     "wiring"
+    ],
+    [
+     "src/Storages/System/attachSystemTables.h",
+     1,
+     1,
+     "wiring"
+    ],
+    [
+     "src/Storages/System/attachViews.h",
+     1,
+     0,
+     "wiring"
+    ]
+   ],
+   "commits": 1,
+   "created_at": "2026-03-05T15:41:55Z",
+   "deletions": 26,
+   "merged_at": null,
+   "number": 98863,
+   "review_comments": 21,
+   "threads": {
+    "cursor[bot]": 4,
+    "svilen-mihaylov-db": 13
+   },
+   "threads_total": 17,
+   "title": "[Draft] \"user_query_log\" view."
+  }
+ }
+}
