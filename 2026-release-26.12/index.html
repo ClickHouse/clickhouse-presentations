@@ -1517,7 +1517,7 @@ Train set &amp; 25053 \\
 LEGO \&amp; DUPLO &amp; 20978 \\
 Teddy bear &amp; 14932 \\
 Socks (100\% wool) &amp; 7001 \\
-Lump of coal &amp; 1003 \\
+RTX 5090 &amp; 1003 \\
 \hline
 \end{tabular}</span>
 </code></p>
@@ -1525,7 +1525,7 @@ Lump of coal &amp; 1003 \\
 <!-- Demo (26.12.1.2858):
 
 CREATE TABLE wishlist (child UInt32, gift String) ENGINE = MergeTree ORDER BY child AS
-SELECT number AS child, ['Sled', 'Train set', 'LEGO & DUPLO', 'Teddy bear', 'Socks (100% wool)', 'Lump of coal'][
+SELECT number AS child, ['Sled', 'Train set', 'LEGO & DUPLO', 'Teddy bear', 'Socks (100% wool)', 'RTX 5090'][
   multiIf(r < 31, 1, r < 56, 2, r < 77, 3, r < 92, 4, r < 99, 5, 6)] AS gift
 FROM (SELECT number, cityHash64(number, 'xmas') % 100 AS r FROM numbers(100000));
 
@@ -1559,7 +1559,7 @@ GROUP BY month ORDER BY month
 <b style="color: green;">FORMAT Chart</b>;
 </code></p>
 
-<p style="margin-top: 0.3em; line-height: 1.5;">&mdash; in a terminal: text of Braille and block characters, in color;
+<p style="margin-top: 0.3em; line-height: 1.5;">&mdash; in a terminal: text of drawille and block characters, in color;
 <br/>&mdash; in a file, over HTTP, in the Web UI: an <b>SVG</b> image;
 <br/>&mdash; a line, bars or points: chosen by the columns of the result;
 <br/>&mdash; <b>chart_type = 'heatmap'</b> sums the rows into tiles.</p>
@@ -1585,7 +1585,7 @@ SELECT number AS x FROM numbers(10) FORMAT Chart;   -- a single column: the row 
 SELECT lon, lat FROM ... FORMAT Chart SETTINGS chart_type = 'heatmap'   -- see the Web UI slide; in a terminal every tile is a character with a 24-bit background color
 
 Where the picture goes (checked):
-  a terminal -> text (chart_output = 'unicode'): Braille patterns for lines and points, block elements for bars, ANSI colors;
+  a terminal -> text (chart_output = 'unicode'): drawille (the dot characters of the Unicode block U+2800) for lines and points, block elements for bars, ANSI colors;
                output_format_pretty_color = 0 and output_format_pretty_grid_charset = 'ASCII' are respected; the size is taken from the terminal;
   SELECT ... INTO OUTFILE 'chart.svg' -> SVG (the extension selects the format);  clickhouse-client -q "... FORMAT Chart" > file -> SVG;
   curl 'http://127.0.0.1:8412/' -d "SELECT EventDate, count() FROM hits GROUP BY 1 ORDER BY 1 FORMAT Chart" -> Content-Type: image/svg+xml
@@ -1609,7 +1609,7 @@ PRs: #138240 (the format), #140738 (the Web UI builds the picture out of its own
 <!-- pictures/formats_chart_terminal.png: an interactive clickhouse-client 26.12.1.2858 connected to the public playground
      (clickhouse-client --host play.clickhouse.com --secure --user play --multiline --echo 0 --echo-query-id 0), a terminal of 114 x 26 characters in tmux;
      the query of the previous slide, typed by keys. The screen was dumped with `tmux capture-pane -e` (with colors) and rendered through Chromium
-     (DejaVu Sans Mono, Braille patterns from FreeMono, slightly emboldened), 2139x1324. --echo 0 --echo-query-id 0 only hide the repeated
+     (DejaVu Sans Mono, the dot characters of U+2800 from FreeMono, slightly emboldened), 2139x1324. --echo 0 --echo-query-id 0 only hide the repeated
      formatted query and the query id, which the interactive client prints by default; nothing else was changed.
      Mentions of "christmas" (blue) and "halloween" (orange) in Hacker News items by month, January 2016 - December 16, 2026:
      a peak every December (860 in December 2021, 839 in 2022, 837 in 2025) and a small one every October (97 in October 2026).
@@ -3094,7 +3094,7 @@ What worked there:
   - url() over HTTPS with globs and .gz: 360 files of the GitHub Archive, 1.74 million rows, 1.09 GB of JSON in 6.6 - 8.6 seconds, 33 - 89 MiB of memory;
   - CREATE VIEW (the default database is kept in %USERPROFILE%\.local\share\clickhouse-local);
   - INTO OUTFILE 'github.xlsx' (opened in LibreOffice Calc) and SELECT * FROM file('github.xlsx');
-  - FORMAT Chart in the terminal (Braille characters, colors) and in the Web UI (SVG);
+  - FORMAT Chart in the terminal (drawille, colors) and in the Web UI (SVG);
   - SYSTEM START LISTEN HTTP -> Ok; http://localhost:8123/play in Microsoft Edge: the Web UI, queries over the same view;
   - SYSTEM START LISTEN TCP -> Ok; `clickhouse.exe client -q "SELECT version(), currentUser(), count() FROM system.tables"` from another tab -> 27.1.1.287  default  186.
 What is not there:
@@ -3164,16 +3164,25 @@ Why there is no server on Windows (docs/resources/develop-contribute/build/build
 <p style="margin-top: -0.3em;">Build one commit twice: on another machine, in another directory,
 <br/>by another user, on another day. The binaries are <b>byte-identical</b>.</p>
 
-<p style="margin-top: -0.3em;"><code style="font-size: 12pt; line-height: 1.3;">$ sha256sum a/build/programs/clickhouse b/ci/tmp/build/programs/clickhouse
+<p style="margin-top: -0.5em;"><code style="font-size: 12pt; line-height: 1.3;">$ sha256sum a/build/programs/clickhouse b/ci/tmp/build/programs/clickhouse
 <b style="color: green;">a39f649d100ef706</b>&hellip;  a/build/programs/clickhouse
 <b style="color: green;">a39f649d100ef706</b>&hellip;  b/ci/tmp/build/programs/clickhouse
 </code></p>
 
-<p style="margin-top: 0.3em; line-height: 1.5;">&mdash; no paths, user names, branch names or build times inside the binary;
-<br/>&mdash; fixed in Rust crate hashes, ThinLTO symbol names, generated files;
+<p style="margin-top: 0.1em; line-height: 1.35;">&mdash; no paths, user names, branch names or build times inside the binary;
 <br/>&mdash; a nightly CI job builds one commit in two environments and compares.</p>
 
-<p style="margin-top: 0.3em;">So anyone can verify that the official binary matches the source code.</p>
+<p style="margin-top: -0.2em;">So anyone can verify that the official binary matches the source code.</p>
+
+<p style="margin-top: -0.2em; line-height: 1.3;">We already had reproducible builds in <b>22.3</b>.
+<br/>Then came Rust and LTO, and we had to do it again.</p>
+
+<!-- The note about 22.3: the deck of the 22.3 release call (2022-03-17, presentations.clickhouse.com/2022-release-22.3/), the slide "Build Infrastructure":
+"Bonus: reproducible builds and public build logs: — to get bit-identical binaries from sources." It is the only earlier deck that mentions it.
+In the changelogs the work is earlier: 21.6 (2021-06-05) — "Remove a source of nondeterminism from build. Now builds at different point of time will produce
+byte-identical binaries" (#23559) and "Avoid possible build dependency on locale and filesystem order. This allows reproducible builds" (#23600);
+21.12 (2021-12-15) — "Make ClickHouse build fully reproducible (byte identical on different machines). This closes #22113" (#31899, also #31838), all by Alexey Milovidov.
+So "in 21.12" is also defensible; 22.3 is where it was announced. Later: "Reproducible builds for Rust" (#52395, Azat Khuzhin, July 2023), reverted in October 2023 (#55517). -->
 
 <!-- Demo: NOT run here (a release build of ClickHouse takes hours); the hashes on the slide are from the description of #134920:
 "I built the same commit from scratch twice: in <checkout A>/build, and in <checkout B>/ci/tmp/build at another path and another depth. Both used the release options ...
