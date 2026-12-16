@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="244" viewBox="0 0 640 244" role="img">
+<style>text{font:12px system-ui,-apple-system,"Segoe UI",sans-serif;font-variant-numeric:tabular-nums}.title{font-size:14px;font-weight:600}.grid,.axis{fill:none;shape-rendering:crispEdges}.line{fill:none;stroke-width:2;stroke-linejoin:round;stroke-linecap:round}.dot{stroke-width:2}.hit{fill:transparent}.bar:hover,.dot:hover{opacity:.75}.bg{fill:#ffffff}text{fill:#666666}.title,.value{fill:#191919}.grid{stroke:#e7e7e7}.axis{stroke:#c2c2c2}.dot{stroke:#ffffff}.s0{fill:#257de0}.l0{stroke:#257de0}</style>
+<rect class="bg" width="100%" height="100%"/>
+<path class="bar s0" d="M67 44H597Q601 44 601 48V56Q601 60 597 60H67Z"><title>Rust: 132</title></path>
+<path class="bar s0" d="M67 68H597Q601 68 601 72V80Q601 84 597 84H67Z"><title>Python: 132</title></path>
+<path class="bar s0" d="M67 92H241Q245 92 245 96V104Q245 108 241 108H67Z"><title>Haskell: 44</title></path>
+<path class="bar s0" d="M67 116H220.77Q224.77 116 224.77 120V128Q224.77 132 220.77 132H67Z"><title>Ruby: 39</title></path>
+<path class="bar s0" d="M67 140H200.55Q204.55 140 204.55 144V152Q204.55 156 200.55 156H67Z"><title>APL: 34</title></path>
+<path class="bar s0" d="M67 164H180.32Q184.32 164 184.32 168V176Q184.32 180 180.32 180H67Z"><title>Zig: 29</title></path>
+<path class="bar s0" d="M67 188H164.14Q168.14 188 168.14 192V200Q168.14 204 164.14 204H67Z"><title>Lisp: 25</title></path>
+<path class="bar s0" d="M67 212H143.91Q147.91 212 147.91 216V224Q147.91 228 143.91 228H67Z"><title>Elixir: 20</title></path>
+<path class="axis" d="M67 40V232"/>
+<text x="12" y="23.6">comments</text>
+<text x="61" y="55.6" text-anchor="end">Rust</text>
+<text x="61" y="79.6" text-anchor="end">Python</text>
+<text x="61" y="103.6" text-anchor="end">Haskell</text>
+<text x="61" y="127.6" text-anchor="end">Ruby</text>
+<text x="61" y="151.6" text-anchor="end">APL</text>
+<text x="61" y="175.6" text-anchor="end">Zig</text>
+<text x="61" y="199.6" text-anchor="end">Lisp</text>
+<text x="61" y="223.6" text-anchor="end">Elixir</text>
+<text x="607" y="55.6" class="value">132</text>
+<text x="607" y="79.6" class="value">132</text>
+<text x="251" y="103.6" class="value">44</text>
+<text x="230.77" y="127.6" class="value">39</text>
+<text x="210.55" y="151.6" class="value">34</text>
+<text x="190.32" y="175.6" class="value">29</text>
+<text x="174.14" y="199.6" class="value">25</text>
+<text x="153.91" y="223.6" class="value">20</text>
+</svg>

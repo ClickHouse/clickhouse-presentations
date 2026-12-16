@@ -469,7 +469,322 @@ The feature request is #6498 by Alexey Milovidov, August 2019. #135175 Groene AI
 
 <!-- TODO: section fragment 'integrations' is not ready yet -->
 
-<!-- TODO: section fragment 'formats' is not ready yet -->
+<section class="slide">
+<h2>Reading and writing Excel files</h2>
+
+<p style="margin-top: -0.3em;">New formats: <b>XLSX</b> (input and output) and <b>XLS</b> (input).</p>
+
+<p style="margin-top: -0.5em;"><code style="font-size: 12pt; line-height: 1.3;">SELECT * FROM gifts <b style="color: green;">INTO OUTFILE 'gifts.xlsx'</b>;
+
+SELECT * FROM <b style="color: green;">file('workshop.xlsx')</b>
+SETTINGS <b style="color: green;">input_format_excel_sheet</b> = 'Wishlist',
+         <b style="color: green;">input_format_excel_range</b> = 'B4:E';
+
+SELECT c1 AS state, c6 AS population
+FROM url('https://www2.census.gov/.../NST-EST2023-POP.xlsx')
+SETTINGS input_format_excel_range = 'A10:F60';
+</code></p>
+
+<p style="margin-top: 0.2em; line-height: 1.4;">&mdash; a sheet by its name or number; a range like <b>B2:D10</b>, <b>B2:D</b>, <b>A:C</b>;
+<br/>&mdash; the header row and the types are detected from the cells;
+<br/>&mdash; implemented inside ClickHouse, without external libraries.</p>
+
+<!-- Demo (26.12.1.2858; clickhouse-client for INTO OUTFILE, clickhouse-local for reading):
+
+CREATE TABLE gifts (child String, gift String, quantity UInt8, price Decimal(10, 2), wrapped Bool, deliver_by Date) ENGINE = MergeTree ORDER BY child;
+INSERT INTO gifts VALUES ('Alice', 'Sled', 1, 49.99, true, '2026-12-25'), ('Bob', 'Candy cane', 12, 0.75, true, '2026-12-25'),
+                         ('Carol', 'Snow globe', 2, 14.50, false, '2026-12-24'), ('Dave', 'Lump of coal', 1, 0.10, false, '2026-12-25');
+SELECT * FROM gifts INTO OUTFILE 'gifts.xlsx';      -- the format is chosen by the extension; 2.7 KB
+  The file was checked with openpyxl 3.1.5 (one sheet 'Sheet1', A1:F5, bold header, panes frozen at A2, number format yyyy-mm-dd for the dates)
+  and with LibreOffice (soffice --headless --convert-to csv gives the same six columns and four rows).
+DESCRIBE file('gifts.xlsx');
+  -- child Nullable(String), gift Nullable(String), quantity Nullable(Int64), price Nullable(Float64), wrapped Nullable(Bool), deliver_by Nullable(Date32)
+  -- (a date with a time is read as DateTime64(3))
+SELECT * FROM file('gifts.xlsx');                   -- the same four rows
+cat gifts.xlsx | clickhouse-local --input-format XLSX -q "SELECT child, gift FROM table WHERE NOT wrapped";   -- Carol Snow globe, Dave Lump of coal
+curl 'http://127.0.0.1:8412/?query=SELECT+...+FORMAT+XLSX' -o x.xlsx    -- Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet
+
+workshop.xlsx was made with openpyxl and re-saved by LibreOffice (so the formulas have cached values): sheets 'Reindeer', 'Wishlist' and a hidden one.
+On 'Wishlist' the table starts at B4, under a title in B2; column E is a formula (=D5*2), and there is an empty row inside the data.
+SELECT * FROM file('workshop.xlsx') SETTINGS input_format_excel_sheet = 'Wishlist', input_format_excel_range = 'B4:E';
+  -- child  gift          price  total
+  -- Alice  Sled          49.99  99.98      (formulas are not evaluated: the cached result stored in the file is read)
+  -- Bob    Candy cane     0.75   1.5
+  -- Carol  Snow globe    14.5   29
+  -- Dave   Lump of coal   0.1   NULL
+The same with input_format_excel_sheet = '2' (1-based number) and input_format_excel_range = 'B4' (the top left cell only).
+Without the range: the title "Santa's list, 2026" becomes the header, and the real header becomes a row of data.
+input_format_excel_skip_empty_rows = 0 keeps the empty row as a row of NULLs. input_format_excel_header = 0 | 1 | auto (default: auto,
+"the first row is a header if all its non-empty cells are strings"). A missing sheet:
+  "The workbook does not have a sheet 'Elves'. Available sheets: 'Reindeer', 'Wishlist', 'Hidden'."
+The default sheet is the first visible worksheet. Output settings: output_format_xlsx_sheet_name (default 'Sheet1'), output_format_xlsx_write_header (default 1).
+
+A real spreadsheet from the web (US Census Bureau, population estimates), with a title and a two-row header above the data.
+The query on the slide, with the full URL (the slide has it shortened):
+SELECT c1 AS state, c6 AS population
+FROM url('https://www2.census.gov/programs-surveys/popest/tables/2020-2023/state/totals/NST-EST2023-POP.xlsx')
+SETTINGS input_format_excel_range = 'A10:F60';
+  -- .Alabama 5108468, .Alaska 733406, .Arizona 7431344, ...   51 rows (the states and DC), 334914895 people in total
+  -- DESCRIBE: c1 Nullable(String), c2 ... c6 Nullable(Int64). The names in the file have a leading dot. Nicer for a demo:
+SELECT trim(LEADING '.' FROM c1) AS state, c6 AS population FROM url('...') ORDER BY population DESC LIMIT 5 SETTINGS input_format_excel_range = 'A10:F60';
+  -- California 38965193, Texas 30503301, Florida 22610726, New York 19571216, Pennsylvania 12961683
+Without the range, the title of the sheet becomes the name of the first column, and the header rows become data.
+XLS (Excel 97-2003), straight from the World Bank API (the URL has no extension, so the format is named):
+SELECT `Country Name`, `2024` FROM url('https://api.worldbank.org/v2/en/indicator/SP.POP.TOTL?downloadformat=excel', XLS)
+ORDER BY `2024` DESC LIMIT 3 SETTINGS input_format_excel_sheet = 'Data', input_format_excel_range = 'A4';
+  -- World 8140897523, IDA & IBRD total 6925362193, Low & middle income 6722971301
+
+Other observations: UInt64, Int128 and Decimal are written as exact text and read back exactly with an explicit structure
+(file('types.xlsx', XLSX, 'u64 UInt64, i128 Int128, d Decimal(38, 9)')), but schema inference reads any non-integer or large number as Float64.
+Arrays, Maps, Tuples, UUIDs are written as strings. 1.1 million rows are written in 0.96 s into two sheets ('Sheet1', 'Sheet1 (2)': a sheet holds
+1048576 rows); reading takes one sheet (1048575 rows in 2.3 s). Dates before 1900 cannot be represented in Excel.
+From the PR (#128397): XLSX reading uses the existing zip reader and a small streaming XML parser; XLS has its own Compound File Binary and
+BIFF5/BIFF8 parser; encrypted files are rejected. #138888 (Lazizbek Ergashev) is a fix of the schema cache key.
+
+-->
+
+<p style="color: gray; font-size: 14pt; margin-top: 0.3em;">Developer: Alexey Milovidov.</p>
+</section>
+
+<section class="slide">
+<h2>Reading packet captures</h2>
+
+<p style="margin-top: -0.3em;">The <b>PCAP</b> input format: <b>pcap</b> and <b>pcapng</b> files, a row per packet.</p>
+
+<p><code style="font-size: 11.5pt; line-height: 1.3;"><span style="color: gray;">$ tcpdump -w elf.pcap     # what does an elf's laptop look up? 🎅</span>
+
+SELECT arrayStringConcat(extractAll(substring(payload, 13), '[a-z0-9-]+'), '.') AS name,
+       count() AS queries
+FROM <b style="color: green;">file('elf.pcap')</b> WHERE dst_port = 53
+GROUP BY name ORDER BY queries DESC LIMIT 3;
+
+<span style="color: gray;">-- santatracker.google.com   12
+-- www.noradsanta.org         8
+-- www.northpole.com          6</span>
+</code></p>
+
+<p style="margin-top: 0.3em; line-height: 1.4;">&mdash; <b>timestamp</b>, <b>protocols</b>, MAC and IP addresses, ports, <b>tcp_flags</b>, <b>payload</b>, &hellip;
+<br/>&mdash; Ethernet, Wi-Fi, IPv4, IPv6, TCP, UDP, ICMP: its own parser, no libpcap.</p>
+
+<!-- Demo (26.12.1.2858, clickhouse-local):
+
+The capture is real traffic of a single container on its own docker network (so it has nobody else's packets), 6 seconds, 898 packets, 2.35 MiB:
+  docker network create net; sudo tcpdump -i br-... -w elf.pcap &
+  docker run --rm --network net --dns 1.1.1.1 alpine:3 sh -c 'wget https://santatracker.google.com/ (x6), https://www.noradsanta.org/ (x4),
+      https://www.northpole.com/ (x3), https://clickhouse.com/ (x2), github.com, en.wikipedia.org/wiki/Santa_Claus, http://example.com/; ping -c 3 1.1.1.1;
+      nslookup reindeer.northpole.example'
+On your own machine: `sudo tcpdump -i any -c 10000 -w my.pcap` (link type "Linux cooked capture" is supported too).
+
+DESCRIBE file('elf.pcap');
+  -- number UInt64, timestamp DateTime64(9), capture_length UInt32, original_length UInt32, link_type LowCardinality(String),
+  -- protocols Array(LowCardinality(String)), eth_src Nullable(String), eth_dst Nullable(String), eth_type LowCardinality(String),
+  -- vlan_id Nullable(UInt16), ip_version Nullable(UInt8), src_addr Nullable(IPv6), dst_addr Nullable(IPv6), ip_protocol LowCardinality(String),
+  -- ip_ttl Nullable(UInt16), src_port Nullable(UInt16), dst_port Nullable(UInt16), tcp_flags Nullable(String), tcp_seq Nullable(UInt32),
+  -- tcp_ack Nullable(UInt32), payload_length UInt32, payload String, raw String
+
+The query on the slide (the names of the DNS queries: a DNS message has a 12-byte header, then the name as length-prefixed labels):
+SELECT arrayStringConcat(extractAll(substring(payload, 13), '[a-z0-9-]+'), '.') AS name, count() AS queries
+FROM file('elf.pcap') WHERE dst_port = 53 GROUP BY name ORDER BY queries DESC, name;
+  -- santatracker.google.com 12, www.noradsanta.org 8, www.northpole.com 6, clickhouse.com 4, en.wikipedia.org 2, example.com 2, github.com 2,
+  -- reindeer.northpole.example 2      (every lookup is two queries: A and AAAA)
+
+SELECT protocols, count() AS c, sum(original_length) AS bytes FROM file('elf.pcap') GROUP BY ALL ORDER BY c DESC;
+  -- ['ETHERNET_II','IP','TCP','RAW'] 434 2426475;  ['ETHERNET_II','IP','TCP'] 374 24840;  ['ETHERNET_II','IP','UDP','RAW'] 76 9230;
+  -- ['ETHERNET_II','IP','ICMP','RAW'] 6 588;  ['ETHERNET_II','ARP'] 6 252;  ['ETHERNET_II','IPv6','HOPOPT','ICMPv6'] 2 220
+SELECT toIPv4(src_addr) AS server, src_port AS port, count() AS packets, formatReadableSize(sum(original_length)) AS received
+FROM file('elf.pcap') WHERE ip_version = 4 AND src_port IN (80, 443, 53) GROUP BY ALL ORDER BY sum(original_length) DESC LIMIT 3;
+  -- 185.15.59.224 443 202 846.27 KiB;  172.66.43.7 443 64 759.42 KiB;  140.82.121.3 443 45 538.71 KiB    (IPv4 addresses are IPv4-mapped IPv6)
+SELECT tcp_flags, count() FROM file('elf.pcap') WHERE tcp_flags IS NOT NULL GROUP BY 1 ORDER BY 2 DESC;
+  -- ACK 475, ACK,PSH 251, ACK,FIN 28, SYN 18, SYN,ACK 18, ...
+The server names of the TLS handshakes (SNI in the ClientHello):
+SELECT extract(payload, '([a-z0-9-]+(?:\\.[a-z0-9-]+)+)') AS sni, count() FROM file('elf.pcap')
+WHERE dst_port = 443 AND startsWith(payload, unhex('1603')) GROUP BY 1 ORDER BY 2 DESC;
+  -- santatracker.google.com 6, www.noradsanta.org 4, www.northpole.com 3, clickhouse.com 2, github.com 1, en.wikipedia.org 1
+
+The same 898 rows from elf.pcapng (converted with scapy) and from elf.pcap.gz. Load into a table: CREATE TABLE packets ENGINE = MergeTree ORDER BY timestamp
+AS SELECT * EXCEPT raw FROM file('elf.pcap').
+Settings: input_format_pcap_max_block_size (65409), input_format_pcap_prefer_block_bytes (16744704).
+From the docs of the PR (only Ethernet captures were tested here): link types Ethernet, Linux cooked capture, BSD loopback, PPI, IEEE 802.11 (with or without radiotap), raw IP; layers up to
+the transport layer (DOT1Q, MPLS, LLC/SNAP, IPv6 extension headers, ...); only files, no live capture; the payload is not dissected
+(DNS, TLS and HTTP are up to SQL, as above).
+Credits: the format was started by Remo Geissbühler (#109361, closed; his commits are preserved in #115453), which replaced libpcap and libtins
+with a parser written in ClickHouse.
+
+-->
+
+<p style="color: gray; font-size: 14pt; margin-top: 0.3em;">Developers: Remo Geissbühler, Alexey Milovidov.</p>
+</section>
+
+<section class="slide">
+<h2>Results as LaTeX tables</h2>
+
+<img class="zoomable" onclick="this.classList.toggle('zoomed')" style="float: right; width: 37%; margin: 5.2em -1em 0 0;" src="pictures/formats_latex.png" alt="The table typeset by pdflatex"/>
+
+<p style="margin-top: -0.3em;">A new output format, for your next paper:</p>
+
+<p style="width: 58%; margin-top: -0.5em;"><code style="font-size: 11pt; line-height: 1.3;">SELECT gift, count() AS total_wishes FROM wishlist
+GROUP BY gift ORDER BY total_wishes DESC
+<b style="color: green;">FORMAT LaTeX</b>;
+
+<span style="color: gray;">\begin{tabular}{lr}
+\hline
+gift &amp; total\_wishes \\
+\hline
+Sled &amp; 31033 \\
+Train set &amp; 25053 \\
+LEGO \&amp; DUPLO &amp; 20978 \\
+Teddy bear &amp; 14932 \\
+Socks (100\% wool) &amp; 7001 \\
+Lump of coal &amp; 1003 \\
+\hline
+\end{tabular}</span>
+</code></p>
+
+<!-- Demo (26.12.1.2858):
+
+CREATE TABLE wishlist (child UInt32, gift String) ENGINE = MergeTree ORDER BY child AS
+SELECT number AS child, ['Sled', 'Train set', 'LEGO & DUPLO', 'Teddy bear', 'Socks (100% wool)', 'Lump of coal'][
+  multiIf(r < 31, 1, r < 56, 2, r < 77, 3, r < 92, 4, r < 99, 5, 6)] AS gift
+FROM (SELECT number, cityHash64(number, 'xmas') % 100 AS r FROM numbers(100000));
+
+SELECT gift, count() AS total_wishes FROM wishlist GROUP BY gift ORDER BY total_wishes DESC FORMAT LaTeX;
+  -- the output is on the slide, as is. Numbers are aligned to the right (r), everything else to the left (l).
+The picture is this output typeset by pdflatex (TeX Live 2022, texlive-latex-base in a debian:12-slim container) inside
+\documentclass[12pt]{article} \begin{document} \input{table.tex} \end{document}, rendered to PNG at 360 dpi. Nothing was edited by hand.
+Escaping: & % _ # { } get a backslash; ~ ^ \ become \textasciitilde{} \textasciicircum{} \textbackslash{}; a single quote becomes \textquotesingle{}:
+SELECT 'nose_color = #FF0000, 100% red {shiny} ~ \\ ^' FORMAT LaTeX;
+  -- nose\_color = \#FF0000, 100\% red \{shiny\} \textasciitilde{} \textbackslash{} \textasciicircum{}
+NULL is written as NULL; arrays, tuples and maps as their text. The format has no settings. The .tex extension selects it:
+SELECT ... INTO OUTFILE 'table.tex'. It is similar to the Markdown format (#136912).
+
+-->
+
+<p style="color: gray; font-size: 14pt; margin-top: 0.3em;">Developer: Samuel Krempaský.</p>
+</section>
+
+<section class="slide">
+<h2>The result of a query as a chart</h2>
+
+<p style="float: right; margin-top: -0.3em;">Demo.</p>
+
+<p style="margin-top: -0.3em;">A new output format: <b>Chart</b>.</p>
+
+<p><code style="font-size: 12pt; line-height: 1.3;">SELECT toStartOfMonth(time) AS month,
+       countIf(text ILIKE '%christmas%') AS christmas,
+       countIf(text ILIKE '%halloween%') AS halloween
+FROM hackernews_history WHERE time >= '2016-01-01'
+GROUP BY month ORDER BY month
+<b style="color: green;">FORMAT Chart</b>;
+</code></p>
+
+<p style="margin-top: 0.3em; line-height: 1.5;">&mdash; in a terminal: text of Braille and block characters, in color;
+<br/>&mdash; in a file, over HTTP, in the Web UI: an <b>SVG</b> image;
+<br/>&mdash; a line, bars or points: chosen by the columns of the result;
+<br/>&mdash; <b>chart_type = 'heatmap'</b> sums the rows into tiles.</p>
+
+<!-- Demo (clickhouse-client 26.12.1.2858).
+
+The format works on the client side, so a 26.12 client draws charts of the public playground right now, although its server (26.12.1.396) does not know
+the format yet:
+  clickhouse-client --host play.clickhouse.com --secure --user play
+and the query from the slide (132 rows in set. Elapsed: 0.168 sec. Processed 40.18 million rows, 13.68 GB). The picture on the next slide is this session.
+Until the playground is upgraded, the chart_* settings cannot be used there (the old server rejects them: UNKNOWN_SETTING), so only the automatic
+chart types work: line (the first column is a date or a time, or sorted numbers), bars (the first column is a string), points (unsorted numbers).
+hackernews_history is a ReplacingMergeTree with about 1% of not yet merged duplicates; with FINAL the query takes 16 s there instead of 0.2 s.
+
+On the hits table (ClickBench), any 26.12 server or clickhouse-local:
+SELECT MobilePhoneModel AS model, count() AS hits FROM hits WHERE model != '' GROUP BY model ORDER BY hits DESC LIMIT 6 FORMAT Chart;
+  -- horizontal bars: iPad 5106874, iPhone 229128, A500 75723, N8-00 24880, ONE TOUCH 6030A 12436, iPho 10163
+SELECT EventDate, count() AS hits, uniq(UserID) AS users FROM hits GROUP BY EventDate ORDER BY EventDate FORMAT Chart;
+  -- two lines with a legend "■ hits ■ users" and a calendar axis 2013-07-08 ... 2013-07-29
+SELECT ResolutionWidth AS w, ResolutionHeight AS h FROM hits WHERE w > 0 GROUP BY w, h ORDER BY count() DESC LIMIT 300 FORMAT Chart;
+  -- a scatter plot (the X column is a number and is not sorted)
+SELECT number AS x FROM numbers(10) FORMAT Chart;   -- a single column: the row number is X
+SELECT lon, lat FROM ... FORMAT Chart SETTINGS chart_type = 'heatmap'   -- see the Web UI slide; in a terminal every tile is a character with a 24-bit background color
+
+Where the picture goes (checked):
+  a terminal -> text (chart_output = 'unicode'): Braille patterns for lines and points, block elements for bars, ANSI colors;
+               output_format_pretty_color = 0 and output_format_pretty_grid_charset = 'ASCII' are respected; the size is taken from the terminal;
+  SELECT ... INTO OUTFILE 'chart.svg' -> SVG (the extension selects the format);  clickhouse-client -q "... FORMAT Chart" > file -> SVG;
+  curl 'http://127.0.0.1:8412/' -d "SELECT EventDate, count() FROM hits GROUP BY 1 ORDER BY 1 FORMAT Chart" -> Content-Type: image/svg+xml
+  (with chart_output=unicode in the URL: text/plain; charset=UTF-8).
+Settings (system.settings, all new in 26.12): chart_type (auto, line, bar, scatter, heatmap), chart_output (auto, unicode, svg), chart_x, chart_y,
+chart_series, chart_value, chart_title, chart_text_width, chart_text_height, chart_image_width (0 = 800), chart_image_height (0 = 400),
+chart_grid_size, chart_max_rows (1000000).
+The format calculates nothing for lines, bars and points: aggregate in the query. More than chart_max_rows rows is an error
+("A chart of a part of the data would be misleading: aggregate the data in the query instead"), and so is a result without a numeric column
+("The `Chart` format needs at least one numeric column to draw along the Y axis").
+The SVG is a standalone document without scripts: light and dark theme by prefers-color-scheme, tooltips as <title> elements.
+PRs: #138240 (the format), #140738 (the Web UI builds the picture out of its own elements, so tooltips and hover work).
+
+-->
+
+<p style="color: gray; font-size: 14pt; margin-top: 0.3em;">Developer: Alexey Milovidov.</p>
+</section>
+
+<section class="slide" style="background: url(pictures/formats_chart_terminal.png) center / contain no-repeat; background-color: #16181d;">
+</section>
+<!-- pictures/formats_chart_terminal.png: an interactive clickhouse-client 26.12.1.2858 connected to the public playground
+     (clickhouse-client --host play.clickhouse.com --secure --user play --multiline --echo 0 --echo-query-id 0), a terminal of 114 x 26 characters in tmux;
+     the query of the previous slide, typed by keys. The screen was dumped with `tmux capture-pane -e` (with colors) and rendered through Chromium
+     (DejaVu Sans Mono, Braille patterns from FreeMono, slightly emboldened), 2139x1324. --echo 0 --echo-query-id 0 only hide the repeated
+     formatted query and the query id, which the interactive client prints by default; nothing else was changed.
+     Mentions of "christmas" (blue) and "halloween" (orange) in Hacker News items by month, January 2016 - December 16, 2026:
+     a peak every December (860 in December 2021, 839 in 2022, 837 in 2025) and a small one every October (97 in October 2026).
+     Scripts: /home/ubuntu/rel2612/work/formats/chart/run_term.sh, /home/ubuntu/rel2612/work/formats/termshot.py. -->
+
+<section class="slide">
+<h2>Charts in files and over HTTP</h2>
+
+<p style="margin-top: -0.3em;">If the output is not a terminal, the chart is an <b>SVG</b> image:</p>
+
+<p><code style="font-size: 11pt; line-height: 1.3;">SELECT arrayJoin(arrayDistinct(extractAll(text,
+    '\\b(Python|Rust|Haskell|Ruby|APL|Zig|Lisp|Elixir|Clojure|Prolog)\\b'))) AS language,
+    count() AS comments
+FROM hackernews_history WHERE text ILIKE '%advent of code%'
+GROUP BY language ORDER BY comments DESC LIMIT 8
+<b style="color: green;">INTO OUTFILE 'advent.svg'</b>;
+</code></p>
+
+<p style="margin-top: 0.2em; text-align: center; line-height: 1;"><img class="zoomable" onclick="this.classList.toggle('zoomed')" style="width: 62%;" src="pictures/formats_chart_advent.svg" alt="A bar chart: Python 132, Rust 132, Haskell 44, Ruby 39, APL 34, Zig 29, Lisp 25, Elixir 20"/></p>
+
+<!-- Demo (26.12.1.2858). With a 26.12 client connected to the playground (clickhouse-client --host play.clickhouse.com --secure --user play),
+the query on the slide, as is, writes advent.svg (800x244, 2.7 KB) in 2 seconds: the .svg extension selects the Chart format.
+Programming languages named in the Hacker News comments that mention "Advent of Code" (1598 comments, 2015 - December 2026):
+  Python 132, Rust 132, Haskell 44, Ruby 39, APL 34, Zig 29, Lisp 25, Elixir 20   (then Clojure 17, Prolog 14).
+With FINAL (16 s): Haskell 42, APL 33, the rest is the same.
+The first column is a string, so the chart is horizontal bars, one per row, with the values at their ends; nothing was configured.
+pictures/formats_chart_advent.svg is the output of the same query run through the test server with chart_image_width = 640 (so that the text is larger
+on the slide), from which the `@media (prefers-color-scheme: dark)` block of the style sheet was removed (2687 -> 2491 bytes): the slide is white,
+and the picture would otherwise turn dark in a browser with the dark color scheme. Nothing else was changed.
+The same over HTTP: curl 'http://localhost:8123/' -d "SELECT ... FORMAT Chart" > chart.svg   (Content-Type: image/svg+xml).
+Vertical bars for a numeric or date X: SETTINGS chart_type = 'bar'. -->
+
+</section>
+
+<section class="slide" style="background: url(pictures/formats_chart_play.png) center / contain no-repeat; background-color: #0a1410;">
+</section>
+<!-- pictures/formats_chart_play.png: the Web UI (/play) of the 26.12.1.2858 test server, dark theme, 1600x930 at 2x, the query typed by keys and run with Ctrl+Enter:
+
+     SELECT round(lon, 1) AS lon, round(lat, 1) AS lat, topK(1)(radio)[1] AS radio
+     FROM cell_towers GROUP BY ALL
+     SETTINGS chart_type = 'heatmap', chart_grid_size = 700, chart_image_height = 660
+     FORMAT Chart
+
+     0.4 - 1.2 sec, "Read 43.28 M rows, 735.69 MB". cell_towers is the OpenCelliD dataset of the documentation (43,276,150 rows; it is also on
+     play.clickhouse.com): INSERT INTO cell_towers SELECT * FROM s3('https://datasets-documentation.s3.amazonaws.com/cell_towers/cell_towers.csv.xz', NOSIGN, 'CSVWithNames').
+     The result is 341,601 rows: the most common radio type of every 0.1-degree cell. Three columns "x, y, category" make a heatmap where every category
+     has a color and a tile shows the mix of the colors of its rows: LTE in the USA and Japan, GSM in India and Africa, UMTS in Western Europe and Brazil.
+     The colors are given to the series in the order of their appearance, so they differ from run to run.
+     The page asks for a picture as wide as the result (chart_image_width=1539 in the URL of the request); chart_grid_size = 700 makes the tiles
+     3 pixels (the default is about 10), chart_image_height = 660 keeps the proportions of the map (the default height is 400; the picture is 1539x642).
+     Hovering over a tile shows its values.
+     A quirk of this build: with the settings written after the format (... GROUP BY ALL FORMAT Chart SETTINGS chart_type = 'heatmap') the page does not
+     recognize the format of this particular query and does not send chart_image_width, so the picture is 800 pixels wide and is scaled up;
+     with SETTINGS before FORMAT, as above, it is drawn in the full width. Other queries with SETTINGS after FORMAT work.
+     There is no link on the slide: the public playground runs 26.12.1.396, which does not have the Chart format yet (checked on 2026-12-16).
+     In a terminal the same query draws a coarse map: every tile is a character with a 24-bit background color.
+     Scripts: /home/ubuntu/rel2612/work/formats/chart/play_shot.py. -->
 
 <section class="slide snow" style="background: url(pictures/back6.jpg); background-size: cover;">
 <h2 style="color: white; -webkit-text-stroke: 1.5px black; paint-order: stroke fill;">Query Processing ⛄</h2>
