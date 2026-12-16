@@ -459,7 +459,249 @@ The feature request is #6498 by Alexey Milovidov, August 2019. #135175 Groene AI
 <h2 style="color: white; -webkit-text-stroke: 1.5px black; paint-order: stroke fill;">Data Types And Codecs 🎁</h2>
 </section>
 
-<!-- TODO: section fragment 'types' is not ready yet -->
+<section class="slide">
+<h2>512-bit integers and decimals</h2>
+
+<p style="margin-top: -0.3em;"><b>Int512</b>, <b>UInt512</b> and <b>Decimal512</b>: Decimal(P, S) with up to <b>153</b> digits.</p>
+
+<p><code style="font-size: 11pt; line-height: 1.3;">SELECT bitNot(0::<b style="color: green;">UInt512</b>);   <span style="color: gray;">-- the largest: 2^512 - 1, 155 digits</span>
+
+<span style="color: gray;">134078079299425970995740249982058461274793658205923933777235614437217640300735
+46976801874298166903427690031858186486050853753882811946569946433649006084095</span>
+
+SELECT 1::<b style="color: green;">Decimal(153, 152)</b> / 3;   <span style="color: gray;">-- 0.3333333333333333333333333333333333333333333333333...</span>
+</code></p>
+
+<p style="margin-top: 0.3em; line-height: 1.5;">&mdash; UInt512: up to 1.3&thinsp;&middot;&thinsp;10<sup>154</sup>; &nbsp;Int512: &plusmn;6.7&thinsp;&middot;&thinsp;10<sup>153</sup>; &nbsp;Decimal512: 153 digits;
+<br/>&mdash; arithmetic, aggregation, sorting, JOIN, MergeTree keys, Parquet, Arrow, &hellip;
+<br/>&mdash; UInt256 holds 57!, UInt512 holds <b>98!</b> &mdash; the number of routes
+<br/>&emsp; for Santa to visit 98 houses 🎅</p>
+
+<!-- Demo (26.12.1.2858):
+
+SELECT bitNot(0::UInt512);
+  -- 13407807929942597099574024998205846127479365820592393377723561443721764030073546976801874298166903427690031858186486050853753882811946569946433649006084095   (155 digits, 1.34e154)
+SELECT toInt512(bitShiftRight(bitNot(toUInt512(0)), 1)) AS imax, -imax - 1 AS imin;
+  --  6703903964971298549787012499102923063739682910296196688861780721860882015036773488400937149083451713845015929093243025426876941405973284973216824503042047   (154 digits, 6.7e153)
+  -- -6703903964971298549787012499102923063739682910296196688861780721860882015036773488400937149083451713845015929093243025426876941405973284973216824503042048
+SELECT toDecimal512(repeat('9', 153), 0) AS dmax, toTypeName(dmax);     -- 153 nines, Decimal(153, 0)
+SELECT CAST('1.5' AS Decimal(154, 76));   -- Code: 69. Wrong precision: it must be between 1 and 153, got 154   (10^154 does not fit into 511 bits)
+SELECT 1::Decimal(153, 152) / 3;          -- 0. and 152 threes
+SELECT toTypeName(toDecimal512(1, 10)), toTypeName(CAST(1 AS Decimal512(2)));   -- Decimal(153, 10)   Decimal(153, 2)
+SELECT bitNot(toUInt512(0)) + 1;          -- 0   (integers wrap, as the narrower ones do)
+
+Factorials (the largest that fits): UInt64 20!, UInt256 57!, UInt512 98!:
+SELECT arrayFold((acc, x) -> acc * x, range(1, 99), 1::UInt512);
+  -- 9426890448883247745626185743057242473809693764078951663494238777294707070023223798882976159207729119823605850588608460429412647567360000000000000000000000   (154 digits)
+  range(1, 100) wraps around (99! = 9.3e155 > 1.34e154); for UInt256: range(1, 58) is exact (57! = 4.05e76), range(1, 59) wraps.
+
+What works (all run on the test server):
+SELECT toUInt256(1) + toUInt512(1) AS s, toTypeName(s);        -- 2  UInt512
+SELECT intDiv(toInt512(-7), 2), toInt512(-7) % 3, abs(toInt512(-7)), toInt512(-5) / 2;   -- -3  -1  7 (UInt512)  -2.5 (Float64)
+SELECT bitAnd(toUInt512(255), 15), hex(toUInt512(255)), bitCount(bitNot(toUInt512(0))), gcd(toUInt512(12), toUInt512(18));   -- 15  FF  512  6
+CREATE TABLE types.sigs (sig UInt512, slot UInt64, fee Decimal(100, 18), delta Int512) ENGINE = MergeTree ORDER BY sig PARTITION BY sig % 4;
+INSERT INTO types.sigs SELECT reinterpretAsUInt512(reverse(SHA512(toString(number)))), number, toDecimal512(number, 18) / 7, toInt512(number) - 500000 FROM numbers(1000000);
+SELECT count(), uniqExact(sig), sum(fee), sum(delta), avg(delta), toTypeName(sum(fee)), toTypeName(sum(delta)) FROM types.sigs;
+  -- 1000000  1000000  71428499999.999999999999571429  -500000  -0.5  Decimal(153, 18)  Int512
+SELECT slot FROM types.sigs WHERE sig = reinterpretAsUInt512(reverse(SHA512('777')));   -- 777; EXPLAIN indexes = 1: Partition 1/4 parts, PrimaryKey 1/31 granules, binary search
+SELECT count() FROM types.sigs a JOIN types.sigs b ON a.sig = b.sig WHERE a.slot < 1000;   -- 1000
+SELECT sig % 10 AS k, count() FROM types.sigs GROUP BY k ORDER BY k;  SELECT DISTINCT delta ... ORDER BY delta;  ... WHERE sig IN (SELECT ...)   -- all work
+Parquet: written as FIXED_LEN_BYTE_ARRAY(64) for the integers (DESCRIBE shows FixedString(64)) and read back with an explicit structure
+  'sig UInt512, ..., delta Int512'; Decimal(100, 18) round-trips as a decimal. JSONEachRow, CSV, TSV: plain digits.
+Each value takes 64 bytes: byteSize(toUInt512(1)) = 64, also for Decimal512.
+Not supported (from the PR): CAST(x AS Decimal(153, 3)) from a 512-bit integer (use toDecimal512), avgWeighted, sparkbar, isProbablePrime,
+  the Delta codec, ranges of range_hashed dictionaries.
+
+History: Int128, Int256, UInt256 and Decimal256 (76 digits) appeared in 20.8 (September 2020, experimental) and became production-ready in 21.6.
+The request for Decimal512 is #82646 (2025-06): "the existing Decimal256 is not enough ... financial and Web3 analysis".
+The pull request #106702 was opened by Lyman (bytehalo-infra) in June 2026 and reworked on top of it by Alexey Milovidov (41 of 42 commits).
+
+-->
+
+<p style="color: gray; font-size: 14pt; margin-top: 0.3em;">Developers: Lyman, Alexey Milovidov.</p>
+</section>
+
+<section class="slide">
+<h2>What needs 512 bits?</h2>
+
+<p style="margin-top: -0.3em;"><b>Hashes and signatures</b> &mdash; 64 bytes as one number:</p>
+
+<p style="margin-top: -0.5em;"><code style="font-size: 11pt; line-height: 1.3;">SELECT <b style="color: green;">reinterpretAsUInt512</b>(reverse(SHA512('Ho-ho-ho'))) AS h, hex(h);
+
+<span style="color: gray;">-- a transaction id in Solana is an Ed25519 signature: 64 bytes, 88 characters in base58</span>
+SELECT <b style="color: green;">reinterpretAsUInt512</b>(reverse(base58Decode('5VERv8NMvzbJMEkV8xnrLkEaWRt...'))) AS id;
+</code></p>
+
+<p><b>Money</b> &mdash; amounts in Ethereum are uint256, their products are not:</p>
+
+<p style="margin-top: -0.5em;"><code style="font-size: 11pt; line-height: 1.3;">SELECT bitNot(0::UInt256) AS x,   <span style="color: gray;">-- 2^256 - 1</span>
+       x * x,                     <span style="color: gray;">-- 1: wraps around</span>
+       x::<b style="color: green;">UInt512</b> * x;            <span style="color: gray;">-- 13407807929942597099574024998205846127479365820592...</span>
+
+SELECT toDecimal256('99999999999999999999999999999999999999.99', 2) AS amount,
+       amount * amount,                    <span style="color: gray;">-- wrong: -44365101041192845965331047...</span>
+       amount::<b style="color: green;">Decimal(153, 2)</b> * amount;   <span style="color: gray;">-- 99999999999999999999999999999999999999980...</span>
+</code></p>
+
+<p style="margin-top: 0.3em;">Smart contracts call <b>mulDiv</b> for it: a 512-bit intermediate product.</p>
+
+<!-- Demo (26.12.1.2858):
+
+SELECT reinterpretAsUInt512(reverse(SHA512('Ho-ho-ho'))) AS h, hex(h), hex(SHA512('Ho-ho-ho'));
+  -- hex(h) = hex(SHA512(...)) = 056895F690A08C1D2D7F24FEBA208BD109D5F91DF18A2252C894B94A41A5EA0AD267FC053E4D961983FCF9015A8E065E3FC8960ABB625841AB8F132EFA037112
+  SHA512 returns FixedString(64); reinterpretAs* is little-endian, so reverse() makes the number read like the hex of the digest
+  (and makes ORDER BY the number the same as ORDER BY the hex string). Functions that exist: toUInt512, toInt512, toDecimal512 and their
+  OrZero / OrNull / OrDefault variants, reinterpretAsUInt512, reinterpretAsInt512. There is no keccak512 function (keccak256, SHA512, SHA512_256, BLAKE3 exist).
+
+A Solana transaction id (the example signature from the Solana documentation), round trip:
+SELECT length(base58Decode('5VERv8NMvzbJMEkV8xnrLkEaWRtSz9CosKDYjCJjBRnbJLgp8uirBgmQpjKhoR4tjF3ZpRzrFmBV6UjKdiSZkQUW')) AS bytes,
+       reinterpretAsUInt512(reverse(base58Decode('5VERv8NMvzbJMEkV8xnrLkEaWRtSz9CosKDYjCJjBRnbJLgp8uirBgmQpjKhoR4tjF3ZpRzrFmBV6UjKdiSZkQUW'))) AS id,
+       hex(id), base58Encode(reverse(reinterpretAsString(id))) AS back FORMAT Vertical;
+  -- bytes: 64
+  -- id:    11753504714669949022475393065863372518510404026796759152780698608517536121716524306768709757361611186640324719806986236506008722476530398806488409212165135
+  -- hex:   E069EF2FBE487298F22FFECBED57A45DE555160D7152F1F9C3269CDE05E428FCAA5E622F727C45CBD5446AF507AE6394CAB8E3A4E0787289698822583B479C0F
+  -- back:  5VERv8NMvzbJMEkV8xnrLkEaWRtSz9CosKDYjCJjBRnbJLgp8uirBgmQpjKhoR4tjF3ZpRzrFmBV6UjKdiSZkQUW
+  A table with ORDER BY such a column and a point lookup by it are in the Demo comment of the previous slide (types.sigs).
+
+SELECT bitNot(0::UInt256) AS x, x * x AS wraps, x::UInt512 * x AS exact, toTypeName(wraps), toTypeName(exact) FORMAT Vertical;
+  -- x:     115792089237316195423570985008687907853269984665640564039457584007913129639935
+  -- wraps: 1   (UInt256)
+  -- exact: 13407807929942597099574024998205846127479365820592393377723561443721764030073315392623399665776056285720014482370779510884422601683867654778417822746804225   (UInt512)
+  This is why Solidity has mulDiv (a * b / c with a 512-bit intermediate product), e.g. FullMath.mulDiv in Uniswap v3.
+  Sums wrap too: sum of three values of 2^256 - 1 is ...933 as UInt256 and 347376267711948586270712955026063723559809953996921692118372752023739388919805 with sum(x::UInt512).
+
+SELECT toDecimal256('99999999999999999999999999999999999999.99', 2) AS amount, amount * amount AS p256, toTypeName(p256), amount::Decimal(153, 2) * amount AS p512, toTypeName(p512) FORMAT Vertical;
+  -- p256: -4436510104119284596533104750635238524526675111344733009135258283694400890.4703   Decimal(76, 4)    -- a wrong result, without an error (decimal_check_overflow = 1)
+  -- p512: 9999999999999999999999999999999999999998000000000000000000000000000000000000.0001  Decimal(153, 4)
+  Another one: toDecimal256('1234567890123456789012345678901234567890.123456789012345678', 18) squared is wrong as Decimal(76, 36)
+  and exact (1524157875323883675049535156256668194500838287337600975520286541713153482703427.831123554031397676527968299765279684) as Decimal(153, 36).
+
+-->
+</section>
+
+<section class="slide">
+<h2>Codecs are chosen automatically</h2>
+
+<p style="margin-top: -0.3em;"><b>Adaptive codec selection</b>, experimental since 26.8, is on by default:
+<br/>a merge tries several codecs on each column and keeps the smallest result.</p>
+
+<p style="margin-top: -0.5em;"><code style="font-size: 11pt; line-height: 1.3;">CREATE TABLE gifts (id UInt64, ts DateTime, weight_kg Float64, price Decimal(12, 2),
+                    child String, wish_hash UInt64) ORDER BY id;   <span style="color: gray;">-- no CODEC</span>
+
+SELECT substream, codec_block_counts FROM <b style="color: green;">mergeTreeCodecBlockCounts</b>('default', 'gifts');
+
+<span style="color: gray;">id          {'T64, LZ4':367}            -- T64, then the default codec: 17 times smaller
+ts          {'T64, LZ4':184}
+weight_kg   {'ALP':366,'ALP, LZ4':1}    -- ALP for floats
+price       {'T64':367}
+child.size  {'T64, LZ4':366,'LZ4':1}    -- the lengths of the strings
+child       {'LZ4':367}                 -- the default codec, as before
+wish_hash   {'NONE':367}                -- hashes do not compress: stored as is</span>
+</code></p>
+
+<p style="margin-top: 0.3em;">3 million gifts 🎁 &nbsp; <b>26.11: <span style="color: red;">70</span> MiB.</b> &nbsp; <b>26.12: <span style="color: green;">35.5</span> MiB.</b></p>
+
+<!-- Demo (26.12.1.2858 and 26.11.1.2934, the same statements on both):
+
+CREATE TABLE gifts (id UInt64, ts DateTime, weight_kg Float64, price Decimal(12, 2), child String, wish_hash UInt64) ENGINE = MergeTree ORDER BY id;
+SYSTEM STOP MERGES gifts;
+INSERT INTO gifts SELECT number, toDateTime('2026-12-01 00:00:00') + number, round(randCanonical() * 20, 2), round(randCanonical() * 500, 2),
+    'child ' || toString(number % 1000), cityHash64(number) FROM numbers(3000000);
+SELECT substream, sum(data_compressed_bytes), sumMap(codec_block_counts) FROM mergeTreeCodecBlockCounts(currentDatabase(), 'gifts') GROUP BY substream;
+  -- right after the INSERT (three parts), everything is LZ4, 70.07 MiB in total:
+  -- id 12014795 {'LZ4':367}   ts 12051844 {'LZ4':184}   weight_kg 11560362   price 12008612   child.size 168199   child 1568753   wish_hash 24103660
+SYSTEM START MERGES gifts;  OPTIMIZE TABLE gifts FINAL;
+SELECT substream, codec_block_counts, data_compressed_bytes FROM mergeTreeCodecBlockCounts(currentDatabase(), 'gifts');
+  -- id          {'T64, LZ4':367}           712475     (12.0 MiB -> 0.7 MiB, 17 times)
+  -- ts          {'T64, LZ4':184}           620889     (19 times)
+  -- weight_kg   {'ALP':366,'ALP, LZ4':1}   4173817    (2.8 times)
+  -- price       {'T64':367}                6015414    (2 times)
+  -- child.size  {'LZ4':1,'T64, LZ4':366}   132821
+  -- child       {'LZ4':367}                1568758
+  -- wish_hash   {'NONE':367}               24009175   (24 000 000 bytes of raw data; LZ4 made it 24103660)
+SELECT sum(data_compressed_bytes) FROM system.parts WHERE table = 'gifts' AND active;
+  -- 26.12: 37233349 (35.51 MiB).   26.11, the same statements: 73532937 (70.13 MiB) before and after the merge.
+The data is small, so the default codec of the part is LZ4; for parts of 100 MB and more the default is ZSTD(3) (since 26.9), and the chains are 'T64, ZSTD'.
+A column with an explicit CODEC is not touched: a column `plain UInt32 CODEC(ZSTD(1))` stayed {'ZSTD(1)':184} after the merge.
+mergeTreeCodecBlockCounts(database, table) appeared in 26.8; it prints the method of the block, so ZSTD of any level is shown as 'ZSTD(1)'.
+
+How it works (system.merge_tree_settings, src/Compression/Adaptive/CompressionCodecAdaptive.cpp on the 26.12 branch):
+- enable_adaptive_codec_selection = 1, tier Production (26.11: 0, Beta). "Merges and mutations choose a codec per block for columns that use the
+  default codec (no CODEC clause, or CODEC(Default))". INSERT writes with the default codec as before, so its speed does not change.
+- Candidates: the default codec of the table, NONE, and one specialized codec by the type of the stream, alone and followed by the default one:
+  T64 for Int8..Int64, UInt8..UInt64, Enum8/16, Date, Date32, DateTime, DateTime64, Time, Time64, Decimal32, Decimal64, IPv4; ALP(AUTO) for Float32/Float64.
+  Other types (String data, FixedString, UUID, wide integers) choose between the default codec and NONE.
+- adaptive_codec_selection_period = 8: all the candidates are tried on one block of every 8, and the winner is reused for the blocks in between
+  (re-tried if it starts to lose). ProfileEvents in system.part_log: AdaptiveCodecBlocksPriced / Reused / Repriced, AdaptiveCodecBytesDefault / Written.
+- Every block records its codec, so reading needs no setting, and the setting can be switched off at any time.
+- A column whose default codec encrypts is never selected adaptively.
+History: reading of streams with mixed codecs in 26.7 (#108592), experimental in 26.8 (#111834), every substream and ALP in 26.9 (#117348, #115639),
+chains with the default codec in 26.10 (#121630), sampling of one block of 8 and beta in 26.11 (#124882, #130321), production and default in 26.12 (#134526).
+
+-->
+
+<p style="color: gray; font-size: 14pt; margin-top: 0.3em;">Developer: Raufs Dunamalijevs.</p>
+</section>
+
+<section class="slide">
+<h2>Adaptive codecs on TPC-H</h2>
+
+<img class="zoomable" onclick="this.classList.toggle('zoomed')" style="width: 100%; margin-top: -0.8em;" src="pictures/types_tpch_columns.svg" alt="Compressed size of ten TPC-H columns in 26.11 and in 26.12: o_orderkey is 29 times smaller, ps_suppkey 17 times"/>
+
+<p style="margin-top: 0;">Scale factor 10, no codecs in the tables: &nbsp; <b>26.11: <span style="color: red;">2.40</span> GiB.</b> &nbsp; <b>26.12: <span style="color: green;">2.16</span> GiB.</b>
+<br/>The 22 queries, with the setting off and on: <b><span style="color: red;">3.7</span> &rarr; <span style="color: green;">2.7</span> sec.</b></p>
+
+<!-- Demo: TPC-H at scale factor 10 (86 586 082 rows, 10.14 GiB uncompressed), the official schema without codecs
+(tests/benchmarks/tpc-h/init.sql: UInt32 keys, Decimal(12, 2), Date, FixedString(N), String) and the data from
+https://clickhouse-datasets.s3.amazonaws.com/h/10/<table>.tbl.zst, as in https://clickhouse.com/docs/getting-started/example-datasets/tpch
+A separate server 26.12.1.2858 pinned to 16 cores; every table is loaded twice, into two databases:
+  CREATE TABLE ... PRIMARY KEY (...) SETTINGS enable_adaptive_codec_selection = 0;      and the same with = 1 (the default)
+  INSERT INTO t SELECT * FROM file('t.tbl.zst', CSV) SETTINGS format_csv_delimiter = '|', ...   (max_insert_threads = 16, merges stopped)
+  OPTIMIZE TABLE t FINAL;                                                                -> one part per table
+Scripts: /home/ubuntu/rel2612/work/types/{load.sh,runq2.sh,merge_time.sh,chart.py}.
+
+Size (sum of data_compressed_bytes of the active parts):
+                           off                        on
+  default settings         2 576 046 892 (2.40 GiB)   2 314 128 017 (2.16 GiB)   -10.2%
+  the same on 26.11.1.2934 with its defaults: 2 577 326 959 bytes (2.40 GiB) - so "26.11" on the slide is the real 26.11.
+  per table, MiB: lineitem 1558.9 -> 1434.5 (-8.0%), orders 389.5 -> 336.5 (-13.6%), partsupp 268.7 -> 240.6 (-10.5%),
+                  customer 126.8 -> 109.0 (-14.0%), part 104.8 -> 79.5 (-24.1%), supplier 8.0 -> 6.8 (-15%).
+  by kind of column: numbers and dates 1.22 GiB -> 1023 MiB (-18.4%); String and FixedString 1.17 GiB -> 1.16 GiB (-1.6%, from the lengths of the strings).
+  The text is half of TPC-H (l_comment alone is 437 MiB), and it is compressed as before.
+  "Default settings" means the size-aware default codec (26.9): ZSTD(3) for lineitem, orders and partsupp, LZ4 for the tables below 100 MB.
+  With default_compression_codec = 'LZ4':     4.10 GiB -> 2.99 GiB (-27.0%; numbers and dates -46.5%).
+  With default_compression_codec = 'ZSTD(1)': 2.36 GiB -> 2.14 GiB (-9.4%).
+
+The chart (pictures/types_tpch_columns.svg, made by chart.py from system.columns and mergeTreeCodecBlockCounts): the ten columns with the largest
+savings in bytes, MiB in 26.11 -> 26.12, and the codec of most blocks:
+  o_orderkey 37.60 -> 1.29 (29.2x, T64 + ZSTD)     l_partkey 185.48 -> 150.32 (1.23x, T64)        l_suppkey 152.58 -> 121.71 (1.25x, T64)
+  ps_suppkey 19.52 -> 1.13 (17.2x, T64 + ZSTD)     l_extendedprice 184.09 -> 171.92 (1.07x, T64)  l_discount 37.66 -> 28.46 (1.32x, T64 + ZSTD)
+  l_commitdate 93.95 -> 84.85 (1.11x, T64 + ZSTD)  l_tax 36.47 -> 27.63 (1.32x, T64 + ZSTD)       o_totalprice 55.09 -> 46.56 (1.18x, T64)
+  o_custkey 45.77 -> 37.59 (1.22x, T64)
+  Not on the chart (small tables): p_partkey and c_custkey 18x, s_suppkey 18x, c_nationkey 4.6x, p_size 3.9x, p_retailprice 2.5x.
+  Unchanged: l_orderkey (repeated keys: ZSTD alone wins in 3583 blocks of 3658), l_quantity, o_orderdate, all FixedString columns, the text of the comments.
+SELECT column, substream, codec_block_counts FROM mergeTreeCodecBlockCounts('h_lz4_on', 'orders');
+  -- o_orderkey {'T64, ZSTD(1)':916}   o_custkey {'T64':916}   o_totalprice {'T64':1826,'T64, ZSTD(1)':6}   o_orderdate {'ZSTD(1)':458}
+  -- o_comment.size {'T64':1,'ZSTD(1)':1831}   o_comment {'ZSTD(1)':1832}        ('ZSTD(1)' is how the function prints ZSTD of any level; these parts are ZSTD(3))
+
+Speed, the same server, the setting off and on (the machine was busy with other jobs: re-test on a quiet one):
+  INSERT of all tables: 56.8 s and 53.7 s - the same, the selection is not done on INSERT.
+  Merge (OPTIMIZE FINAL of the single merged part, three alternating runs, minimum): lineitem 29.8 s -> 25.0 s (CPU 28.4 -> 23.7 s), orders 6.4 -> 5.8 s.
+    With LZ4 and ZSTD(1) as the default codec the whole OPTIMIZE step took 80.0 vs 81.6 s and 99.7 vs 99.9 s. So the merges are not slower.
+    part_log of the lineitem merge: AdaptiveCodecBlocksPriced 7084, Reused 49462, Repriced 106.
+  The 22 queries (tests/benchmarks/tpc-h/queries, join_use_nulls = 1, max_threads = 16, page cache warmed, 7 runs alternating the two
+  databases, minimum of the query_duration_ms of system.query_log): 3.68 s -> 2.70 s in total (x1.36); CPU time 45.9 -> 32.6 s (x1.41).
+    Q14 0.124 -> 0.055, Q15 0.241 -> 0.104, Q08 0.181 -> 0.094, Q05 0.158 -> 0.084, Q07 0.169 -> 0.091, Q06 0.126 -> 0.072, Q03 0.142 -> 0.083,
+    Q01 0.225 -> 0.154; unchanged (within 2%): Q04, Q12, Q13, Q18. An earlier run of 5 rounds without Q15 gave 3.74 -> 2.92 s.
+    The reason: the columns that ZSTD(3) hardly compresses (l_partkey, l_suppkey, l_extendedprice, o_custkey) are now T64 without ZSTD,
+    and there is less to read and less to decompress.
+    Q06 is a scan of four columns of lineitem: user CPU time 1.62 -> 0.91 s, ReadCompressedBytes 416 -> 384 MB, the same 59 986 052 rows.
+    The same 22 queries with default_compression_codec = 'LZ4' (5 runs): 2.77 -> 2.30 s (x1.20, CPU x1.25; Q06 reads 769 -> 410 MB);
+    with 'ZSTD(1)': 3.64 -> 2.47 s (x1.47, CPU x1.56).
+  The label on the slide is "the setting off and on", not "26.11 and 26.12": 26.12 has other optimizations of the queries as well.
+
+-->
+</section>
 
 <!-- TODO: section fragment 'codecs' is not ready yet -->
 
