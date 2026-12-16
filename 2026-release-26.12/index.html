@@ -804,7 +804,331 @@ History: external DISTINCT appeared in 26.9 (#116569, the same author); LIMIT BY
 <h2 style="color: black; -webkit-text-stroke: 1.5px white; paint-order: stroke fill;">Data Lakes ⛸️</h2>
 </section>
 
-<!-- TODO: section fragment 'lakes' is not ready yet -->
+<section class="slide">
+<h2>Table namespaces 🧪</h2>
+
+<p style="margin-top: -0.3em;">Tables of a data lake catalog live in namespaces:</p>
+
+<p><code style="font-size: 11.5pt; line-height: 1.3;">CREATE DATABASE lake ENGINE = DataLakeCatalog('http://catalog:8181/v1')
+SETTINGS catalog_type = 'rest', warehouse = 'santa';
+
+<span style="color: gray;">-- 26.11: the namespace is a part of a quoted table name</span>
+SELECT * FROM lake.`north_pole.workshop.toys`;
+
+<span style="color: gray;">-- 26.12:</span>
+SET <b style="color: green;">enable_table_namespaces</b> = 1;
+SELECT * FROM lake<b style="color: green;">.north_pole.workshop.</b>toys;
+</code></p>
+
+<p style="margin-top: 0.3em; line-height: 1.4;">&mdash; <b>INSERT</b>, <b>CREATE</b>, <b>ALTER</b>, <b>DROP</b> take the path without the setting;
+<br/>&mdash; the Iceberg REST, Unity and Glue catalogs are now <b>GA</b>.</p>
+
+<!-- Demo (26.12.1.2858, own server; catalog: Docker apache/iceberg-rest-fixture:1.9.2 over MinIO):
+
+curl -X POST http://127.0.0.1:19532/v1/namespaces -H 'Content-Type: application/json' -d '{"namespace": ["north_pole"]}'
+curl -X POST http://127.0.0.1:19532/v1/namespaces -H 'Content-Type: application/json' -d '{"namespace": ["north_pole","workshop"]}'
+CREATE DATABASE lake ENGINE = DataLakeCatalog('http://127.0.0.1:19532/v1', 'lakes', 'lakes12345')
+    SETTINGS catalog_type = 'rest', storage_endpoint = 'http://127.0.0.1:19530/warehouse', warehouse = 'demo';
+SET allow_insert_into_iceberg = 1;
+CREATE TABLE lake.north_pole.reindeer (name String, nose String, speed_kmh Int32);                 -- OK, no enable_table_namespaces needed
+INSERT INTO lake.north_pole.reindeer VALUES ('Rudolph', 'red', 120), ('Dasher', 'black', 110), ('Comet', 'black', 115);
+CREATE TABLE lake.north_pole.workshop.toys (toy String, elf String, made Int32);                   -- a nested namespace
+INSERT INTO lake.north_pole.workshop.toys VALUES ('sled', 'Buddy', 120), ('teddy bear', 'Jingle', 300), ('train set', 'Buddy', 45);
+SHOW TABLES FROM lake;                                             -- north_pole.reindeer, north_pole.workshop.toys
+SELECT * FROM lake.`north_pole.reindeer` ORDER BY speed_kmh DESC LIMIT 1;                          -- Rudolph red 120   (the old spelling still works)
+SELECT * FROM lake.north_pole.reindeer ORDER BY speed_kmh DESC LIMIT 1;
+  -- Code: 703. Expected table identifier to contain 1 or 2 parts. Actual 'lake.north_pole.reindeer'. (INVALID_IDENTIFIER)
+SET enable_table_namespaces = 1;
+SELECT * FROM lake.north_pole.reindeer ORDER BY speed_kmh DESC LIMIT 1;                            -- Rudolph red 120
+SELECT elf, sum(made) FROM lake.north_pole.workshop.toys GROUP BY elf ORDER BY elf;                -- Buddy 165, Jingle 300
+SELECT lake.north_pole.reindeer.name, t.toy FROM lake.north_pole.reindeer, lake.north_pole.workshop.toys AS t
+    WHERE nose = 'red' AND t.elf = 'Buddy' ORDER BY toy;                                           -- Rudolph sled / Rudolph train set  (multipart column qualifier)
+DESCRIBE lake.north_pole.workshop.toys;  SHOW CREATE TABLE lake.north_pole.reindeer;               -- both work without the setting; SHOW CREATE prints lake.`north_pole.reindeer`
+ALTER TABLE lake.north_pole.reindeer DELETE WHERE name = 'Comet';                                  -- OK
+SELECT name, value, tier FROM system.settings WHERE name = 'enable_table_namespaces';              -- 0, Experimental
+
+Rough edges seen on the binary:
+- With `USE lake`, a two-part name (SELECT ... FROM north_pole.reindeer) fails with "Database north_pole does not exist" unless a database
+  named north_pole exists (then it resolves to lake.`north_pole.reindeer`) — exactly the condition the changelog describes.
+  `USE lake.north_pole` is the second half of the work and is not in 26.12 (PR #127442: "will follow as a separate pull request").
+- The newest apache/iceberg-rest-fixture (it advertises "namespace-separator": "%2E") rejects nested namespaces from ClickHouse with HTTP 400
+  "Suspicious Path Character": ClickHouse sends north_pole%1Fworkshop, the default separator of the REST spec. 1.9.2 accepts it.
+
+GA (#135544): SELECT name, value, tier FROM system.settings WHERE name LIKE 'allow_database_%':
+  26.12: allow_database_iceberg / _unity_catalog / _glue_catalog = 1, Production.   26.11.1.2934: 0, Beta.
+  Covers catalog_type rest, horizon, s3tables, onelake, biglake, delta_sharing, unity, glue. Hive Metastore and Paimon REST stay experimental
+  (allow_experimental_database_hms_catalog, allow_experimental_database_paimon_rest_catalog = 0, Experimental).
+
+Credits: #127442 (Dmitry Novik) is "the first half of the table-namespaces work from #93194" (Yarik Briukhovetskyi, closed). The changelog names only Dmitry Novik.
+
+-->
+
+<p style="color: gray; font-size: 14pt; margin-top: 0.3em;">Developers: Yarik Briukhovetskyi, Dmitry Novik.</p>
+</section>
+
+<section class="slide">
+<h2 style="font-size: 30pt;">UPDATE and DELETE for Iceberg v3 🧪</h2>
+
+<p style="margin-top: -0.3em;">Iceberg v3 marks deleted rows in <b>deletion vectors</b>: a bitmap per data file.</p>
+
+<p><code style="font-size: 12pt; line-height: 1.3;">CREATE TABLE gifts (id Int32, child String, gift String, wrapped Bool)
+ENGINE = IcebergS3('https://north-pole.s3.amazonaws.com/gifts/')
+SETTINGS <b style="color: green;">iceberg_format_version = 3</b>;
+
+ALTER TABLE gifts <b style="color: green;">DELETE</b> WHERE gift = 'lump of coal';
+ALTER TABLE gifts <b style="color: green;">UPDATE</b> wrapped = true WHERE id &lt;= 2;
+<span style="color: gray;">-- data/fe76a3db…-deletes.puffin: a blob of the type deletion-vector-v1</span>
+</code></p>
+
+<p style="margin-top: 0.3em; line-height: 1.5;">&mdash; 26.11 could do it only for Iceberg v2, with position delete files;
+<br/>&mdash; updated rows keep their <b>_row_id</b>; PyIceberg reads the result.</p>
+
+<!-- Demo (26.12.1.2858, own server, MinIO):
+
+SET allow_insert_into_iceberg = 1;      -- tier Beta, default 0
+CREATE TABLE lakes.gifts (id UInt32, child String, gift String, wrapped Bool)
+    ENGINE = IcebergS3('http://127.0.0.1:19530/warehouse/direct/gifts/', 'lakes', 'lakes12345') SETTINGS iceberg_format_version = 3;
+INSERT INTO lakes.gifts VALUES (1, 'Alice', 'sled', false), (2, 'Bob', 'candy cane', false), (3, 'Carol', 'snow globe', false),
+    (4, 'Dave', 'lump of coal', false), (5, 'Eve', 'teddy bear', false);
+ALTER TABLE lakes.gifts DELETE WHERE gift = 'lump of coal';
+ALTER TABLE lakes.gifts UPDATE wrapped = true WHERE id <= 2;
+SELECT *, _row_id, _last_updated_sequence_number FROM lakes.gifts ORDER BY id;
+  -- 1 Alice sled true 0 3 / 2 Bob candy cane true 1 3 / 3 Carol snow globe false 2 1 / 5 Eve teddy bear false 4 1
+  -- (row lineage: the updated rows keep _row_id 0 and 1 and get the sequence number of the UPDATE)
+DELETE FROM lakes.gifts WHERE id = 5;   -- the lightweight syntax works as well
+Files after the DELETE and the UPDATE (aws s3 ls):
+  data/data-60a5f11c-….parquet (1648 bytes, the INSERT)      data/data-58623b52-….parquet (2337 bytes, the updated rows)
+  data/e729b4b3-…-deletes.puffin (375)                        data/fe76a3db-…-deletes.puffin (371)
+  metadata/v1..v4.metadata.json, snap-*.avro, manifests
+strings on a *-deletes.puffin:
+  PFA1{"blobs":[{"type":"deletion-vector-v1","fields":[2147483645],...,"properties":{"cardinality":"3",
+  "referenced-data-file":"/direct/gifts/data/data-60a5f11c-….parquet"}}],"properties":{"created-by":"ClickHouse 26.12.1.2858"}}
+  (cardinality 3: the UPDATE merged the vector of the DELETE with its own two rows — v3 allows one vector per data file;
+   the snapshot summary says added-position-deletes 3, removed-delete-files 1)
+
+26.11.1.2934, the same table definition:
+  ALTER TABLE ... DELETE / UPDATE  ->  Code: 48. Iceberg DELETE and UPDATE are not supported for format-version 3 tables. (NOT_IMPLEMENTED)
+A v2 table on 26.12 gets a position delete file instead: data/f29f950e-…-deletes.parquet.
+ORC and Avro data files: DELETE/UPDATE still throw "only supported for tables with Parquet data file format" (26.11 and 26.12).
+
+Through a REST catalog, and read by another engine (PyIceberg 0.12.0):
+  CREATE TABLE lake.north_pole.gifts (id Int32, child String, gift String, wrapped Bool) SETTINGS iceberg_format_version = 3;
+  the same INSERT, DELETE and UPDATE;  catalog: format-version 3, 3 snapshots (append, overwrite, overwrite).
+  pyiceberg: load_catalog(type='rest', uri='http://127.0.0.1:19532', ...).load_table('north_pole.gifts').scan().to_arrow()
+  -> [{id 1, Alice, sled, True}, {2, Bob, candy cane, True}, {3, Carol, snow globe, False}, {5, Eve, teddy bear, False}]   (the vector is applied)
+
+Related changes in 26.12, not on the slide:
+- #129380 (Groene AI): ALTER UPDATE / DELETE on v2 tables write one position delete file per data file, sorted by position, as Spark does,
+  and a read looks the deletes of a data file up by its path. PR: "Reads after such mutations are 6-9 times faster" in the perf test.
+  Measured here (10M rows in 40 inserts, then 5 UPDATEs and 5 DELETEs of 1% of the rows each; the same result on both versions:
+  9499914 rows): the 10 mutations 98.7 s -> 23.8 s; SELECT count(), sum(v), uniq(UserID): 0.80 s -> 0.17 s (min of 5, a busy shared
+  machine, load average 120 — re-test). Layout: 10 delete files on 26.11, 1600 small ones on 26.12.
+  Script: /home/ubuntu/rel2612/work/lakes/mut_ab.sh
+- #130093 (Groene AI): position deletes and deletion vectors are applied when reading ORC and Avro data files (it was NOT_IMPLEMENTED).
+  Not run here: it needs a table written by Spark or Flink with ORC/Avro data files.
+
+-->
+
+<p style="color: gray; font-size: 14pt; margin-top: 0.3em;">Developer: Konstantin Vedernikov.</p>
+</section>
+
+<section class="slide">
+<h2>NDV statistics for Iceberg 🧪</h2>
+
+<p style="margin-top: -0.3em;">The number of distinct values of every column, as a theta sketch
+<br/>in a Puffin file &mdash; what Spark&rsquo;s <b>compute_table_stats</b> writes:</p>
+
+<p><code style="font-size: 11.5pt; line-height: 1.3;">SET <b style="color: green;">iceberg_write_table_statistics_ndv</b> = 1;
+INSERT INTO presents SELECT ...   <span style="color: gray;">-- 20 million presents
+-- metadata/7606221432429445169-….stats   child: 5046876, country: 200, toy: 8</span>
+
+SELECT ... FROM presents p JOIN countries c ON p.country = c.country
+                           JOIN nice_list n ON p.child = n.child;
+<span style="color: gray;">-- with the statistics:   p[20000000] ⋈ n[1000] ⋈ c[200]
+-- without:               p[20000000] ⋈ c[200] ⋈ n[1000]</span>
+</code></p>
+
+<p style="margin-top: 0.3em;">The JOIN order optimizer reads these statistics by default in 26.12.
+<br/>Example: TPC-DS, scale 100, on Iceberg: <b>without: <span style="color: red;">505</span> sec.</b> &nbsp; <b>with: <span style="color: green;">283</span> sec.</b></p>
+
+<!-- Demo (26.12.1.2858, own server, MinIO):
+
+SET allow_insert_into_iceberg = 1;
+CREATE TABLE lakes.presents (id Int64, child String, country String, toy String)
+    ENGINE = IcebergS3('http://127.0.0.1:19530/warehouse/direct/presents/', 'lakes', 'lakes12345');
+INSERT INTO lakes.presents SELECT number, 'child_' || (number % 5000000), 'country_' || (cityHash64(number) % 200),
+    ['sled','teddy bear','train set','doll','candy','snow globe','skates','book'][number % 8 + 1] FROM numbers(20000000)
+    SETTINGS iceberg_write_table_statistics_ndv = 1;
+aws s3 ls .../presents/metadata/  ->  7606221432429445169-770ca200-….stats (68020 bytes), v2.metadata.json, ...
+SELECT JSONExtractInt(blob, 'fields', 1) AS field_id, JSONExtractString(blob, 'type'), JSONExtractString(blob, 'properties', 'ndv') AS ndv
+FROM s3('http://127.0.0.1:19530/warehouse/direct/presents/metadata/v2.metadata.json', 'lakes', 'lakes12345', 'JSONAsString')
+ARRAY JOIN JSONExtractArrayRaw(json, 'statistics', 1, 'blob-metadata') AS blob;
+  -- 1 apache-datasketches-theta-v1 19706898 / 2 ... 5046876 / 3 ... 200 / 4 ... 8      (exact: 20000000, 5000000, 200, 8)
+The same on 10M rows of hits (EventDate, UserID, RegionID, CounterID, SearchPhrase, URL): a 134 KB .stats file,
+  ndv 17 / 2001094 / 5371 / 273 / 533561 / 1904118   vs uniqExact 17 / 1942940 / 5412 / 273 / 529106 / 1893954.
+
+CREATE TABLE lakes.countries (country String, continent String) ENGINE = MergeTree ORDER BY country SETTINGS auto_statistics_types = 'uniq';
+INSERT INTO lakes.countries SELECT 'country_' || number, 'continent_' || (number % 6) FROM numbers(200);
+CREATE TABLE lakes.nice_list (child String) ENGINE = MergeTree ORDER BY child SETTINGS auto_statistics_types = 'uniq';
+INSERT INTO lakes.nice_list SELECT 'child_' || (number * 4999) FROM numbers(1000);
+
+SELECT trimLeft(explain) FROM (EXPLAIN keep_logical_steps = 1, actions = 1
+    SELECT continent, count() FROM lakes.presents p JOIN lakes.countries c ON p.country = c.country
+        JOIN lakes.nice_list n ON p.child = n.child GROUP BY continent ORDER BY continent)
+WHERE explain LIKE '%Join: %' OR explain LIKE '%ResultRows: %';
+  default (use_iceberg_table_statistics_ndv = 1):   Join: p[20000000] ⋈ n[1000] ⋈ c[200], ResultRows: 3962;  inner: p ⋈ n, ResultRows: 3962  (actual 4000)
+  SET use_iceberg_table_statistics_ndv = 0:         Join: p[20000000] ⋈ c[200] ⋈ n[1000], ResultRows: 1;     inner: p ⋈ c, ResultRows: 2000  (actual 20000000)
+With send_logs_level = 'trace':
+  Estimated statistics for Expression h: 10000000 rows, columns: [__table1.SearchPhrase: 533561 (ndv: measured-statistics, ...)]     -- hits_ice, with
+  ... [__table1.SearchPhrase: 1000000 (ndv: synthetic-fallback, ...)]                                                                -- without: 10% of the rows
+On this small example the run time is about the same (0.07 s; without runtime filters 0.07 s vs 0.12 s): the read of 20M rows dominates.
+
+Settings (system.settings, 26.12): iceberg_write_table_statistics_ndv = 0, Experimental; use_datalake_metadata_statistics = 1 and
+use_iceberg_table_statistics_ndv = 1, Production (both appeared in 26.11 with the default 0; #130058, Groene AI, merged by Antonio Filipovic).
+Limit seen on the binary: with the setting, an INSERT into a table of a REST catalog throws
+  "Setting `iceberg_write_table_statistics_ndv` is not supported for tables in a catalog of type ICEBERG_REST" (NOT_IMPLEMENTED) —
+  the changelog and the PR say only that the statistics are not written for REST and Unity catalog tables yet.
+Statistics are written by every commit (INSERT, ALTER UPDATE / DELETE, DROP PARTITION, OPTIMIZE); a table that had rows before the setting
+was enabled gets none until a full OPTIMIZE rewrites it. PR #131249: "Insert cost: about +10–15% CPU, wall time within noise".
+
+The TPC-DS number is from PR #130058, not measured here: "Measured on the tables of the performance tests, written by ClickHouse with
+iceberg_write_table_statistics_ndv = 1 ... all 98 queries; release build, x86, 16 threads, local disk. Geometric mean of t(both on) / t(both off,
+the previous defaults)": TPC-DS SF1 0.958, SF100 0.828, TPC-H SF10 (no NDV) 0.898. "At SF100 the total goes from 505 s to 283 s; q50 and q93 go
+from about 100 s to under 1 s." The same PR lists the losers: TPC-DS q72 at SF100 1.44x slower, a few queries 1.1-1.2x.
+Reading the sketches of Spark and Trino appeared in 26.11 (#129360).
+
+-->
+
+<p style="color: gray; font-size: 14pt; margin-top: 0.3em;">Developers: Murphy, Groene AI.</p>
+</section>
+
+<section class="slide">
+<h2 style="font-size: 30pt;">A native client for Google Cloud Storage 🧪</h2>
+
+<p style="margin-top: -0.3em;">Until now, GCS was available only through its S3-compatible API.
+<br/>Now there is also a client on Google&rsquo;s own SDK and the GCS JSON API:</p>
+
+<p><code style="font-size: 11.5pt; line-height: 1.3;">SELECT * FROM gcs('https://storage.googleapis.com/north-pole/letters/*.parquet')
+SETTINGS <b style="color: green;">use_native_gcs</b> = 1;
+
+<span style="color: gray;">$ cat config.d/gcs.yaml</span>
+
+storage_configuration:
+  disks:
+    gcs:
+      type: <b style="color: green;">gcs</b>
+      endpoint: https://storage.googleapis.com/north-pole/data/
+</code></p>
+
+<p style="margin-top: 0.3em; line-height: 1.4;">&mdash; Google authentication instead of HMAC keys;
+<br/>&mdash; for the <b>gcs</b> table function, MergeTree disks and Iceberg tables.</p>
+
+<!-- Demo (26.12.1.2858, own server). No GCP account on the test machine: everything below ran against the emulator that the integration
+     tests of the PR use, fsouza/fake-gcs-server:1.52.2 in Docker ("A non-Google host is treated as an endpoint override (for emulators)").
+     The slide shows the same statements with a storage.googleapis.com endpoint, which was NOT run.
+
+docker run -d -p 127.0.0.1:19534:19534 fsouza/fake-gcs-server:1.52.2 -scheme http -host 0.0.0.0 -port 19534
+    -external-url http://127.0.0.1:19534 -public-host 127.0.0.1:19534 -backend memory
+curl -X POST 'http://127.0.0.1:19534/storage/v1/b?project=lakes' -H 'Content-Type: application/json' -d '{"name":"north-pole"}'
+
+SET use_native_gcs = 1;      -- system.settings: default 0, tier Experimental;  system.build_options: USE_GOOGLE_CLOUD = 1 (aarch64 build)
+  -- 26.11.1.2934 already knows the setting name, but has no USE_GOOGLE_CLOUD in system.build_options and the same query goes through the
+  -- S3-compatible path (it fails against the emulator). #109455 was merged into 26.12.1.1349.
+INSERT INTO FUNCTION gcs('http://127.0.0.1:19534/north-pole/letters/2026.parquet', NOSIGN)
+    SELECT number AS id, 'child_' || number AS child, ['sled','teddy bear','train set'][number % 3 + 1] AS wish FROM numbers(1000000);
+SELECT wish, count() FROM gcs('http://127.0.0.1:19534/north-pole/letters/*.parquet', NOSIGN) GROUP BY wish ORDER BY wish;
+  -- sled 333334 / teddy bear 333333 / train set 333333
+
+A dynamic disk:
+CREATE TABLE lakes.gcs_mt (id UInt64, child String, wish String) ENGINE = MergeTree ORDER BY id
+    SETTINGS disk = disk(name = 'gcs_disk', type = object_storage, object_storage_type = gcs, metadata_type = local,
+                         endpoint = 'http://127.0.0.1:19534/north-pole/mergetree/', no_sign_request = true);
+INSERT INTO lakes.gcs_mt SELECT number, 'child_' || number, ['sled','teddy bear','train set'][number % 3 + 1] FROM numbers(3000000);
+SELECT count(), uniq(wish) FROM lakes.gcs_mt;                                           -- 3000000 3
+SELECT name, type, object_storage_type, metadata_type FROM system.disks WHERE name = 'gcs_disk';   -- gcs_disk ObjectStorage GCS Local
+query_log ProfileEvents of the INSERT: GCSInsertObject 3, DiskGCSInsertObject 3, WriteBufferFromGCSBytes 25045151
+
+Disks in the server configuration, in YAML (with the emulator endpoint and `no_sign_request: true`, plus policies and
+`allowed_disks_for_table_engines: gcs`) — /home/ubuntu/rel2612/work/lakes/srv/config.d/gcs.yaml. Both forms were tested:
+`type: gcs` as on the slide (disk gcs_short; system.disks: ObjectStorage, GCS, metadata Local; a MergeTree table: insert + count() = 1000),
+and the long form `type: object_storage`, `object_storage_type: gcs`, `metadata_type: local` (disk gcs), used below:
+CREATE TABLE lakes.gcs_mt2 (id UInt64, wish String) ENGINE = MergeTree ORDER BY id SETTINGS storage_policy = 'gcs';   -- insert + count(): 1000
+SET allow_insert_into_iceberg = 1;
+CREATE TABLE lakes.letters_gcs (id Int64, child String, wish String) ENGINE = Iceberg(path = 'iceberg/letters/', format = Parquet) SETTINGS disk = 'gcs';
+INSERT INTO lakes.letters_gcs SELECT number, 'child_' || number, ['sled','teddy bear','train set'][number % 3 + 1] FROM numbers(100000);
+SELECT wish, count() FROM lakes.letters_gcs GROUP BY wish ORDER BY wish;              -- 33334 / 33333 / 33333
+SELECT count() FROM iceberg(path = 'iceberg/letters/', SETTINGS disk = 'gcs');        -- 100000
+The bucket then has disk/iceberg/letters/data/*.parquet and metadata/v1.metadata.json, v2.metadata.json, snap-*.avro, a manifest.
+
+"Google authentication instead of HMAC keys": for a real bucket the disk needs credentials, e.g. `service_account_key_file: /etc/clickhouse-server/gcs-key.json` (server configuration only),
+or Application Default Credentials (GOOGLE_APPLICATION_CREDENTIALS, the GCE/GKE metadata server, the gcloud configuration);
+in SQL: NOSIGN, or google_adc_client_id / google_adc_client_secret / google_adc_refresh_token.
+From the PR (#109455): "ClickHouse currently talks to GCS only through its S3-compatible XML API (the AWS SDK against a storage.googleapis.com
+endpoint, plus a cluster of GCS quirk-toggles in the S3 client). This PR adds a first-class native backend on top of the already-vendored
+google-cloud-cpp storage client." Single-request uploads up to max_single_part_upload_size and resumable uploads above it, RewriteObject copies,
+object generations for the compare-and-swap of Iceberg's version-hint.text. The docs still call the S3-compatible route "the recommended way to
+use GCS in production". Limitations: the `GCS` table engine stays on the S3-compatible path; no plain_rewritable metadata; no HMAC keys.
+#137886 (Groene AI): native GCS disks for Iceberg tables resolved by REST, Glue and Hive catalogs — not run.
+Credits: the changelog says "Initial implementation by @tanner-bruce in #105505" (gRPC DirectPath and workload identity, not merged).
+
+-->
+
+<p style="color: gray; font-size: 14pt; margin-top: 0.3em;">Developers: Tanner Bruce, Alexey Milovidov, Groene AI.</p>
+</section>
+
+<section class="slide">
+<h2 style="font-size: 30pt;">Temporary data: the cache first, then S3</h2>
+
+<p style="margin-top: -0.3em;">GROUP BY, ORDER BY and JOIN spill to disk when they run out of memory.
+<br/>Two places for this data can now be used together:</p>
+
+<p><code style="font-size: 13pt; line-height: 1.3;"><span style="color: gray;">$ cat config.d/tmp.yaml</span>
+
+<b style="color: green;">temporary_data_in_cache</b>: s3_cache   <span style="color: gray;"># the filesystem cache, on a local disk</span>
+<b style="color: green;">tmp_policy</b>: tmp_on_s3              <span style="color: gray;"># a storage policy, in object storage</span>
+</code></p>
+
+<p style="margin-top: 0.3em; line-height: 1.5;">&mdash; temporary files are written to the cache while it has space;
+<br/>&mdash; the rest of a file continues in object storage, nothing is copied.</p>
+
+<p style="margin-top: 0.3em;">Example: GROUP BY URL over 100 million rows, a cache of 1 GB:
+<br/><b>26.11: <span style="color: red;">NOT_ENOUGH_SPACE.</span></b> &nbsp; <b>26.12: <span style="color: green;">0.4 GB</span> in the cache, <span style="color: green;">2.1 GB</span> in S3.</b></p>
+
+<!-- Demo (own servers 26.12.1.2858 and 26.11.1.2934 with the same `hits` table, MinIO as S3):
+
+Storage configuration of both servers (/home/ubuntu/rel2612/work/lakes/srv/config.xml): disks s3_data (type s3), s3_cache (type cache over
+s3_data, max_size 1Gi, a local path), s3_tmp (type s3_plain, bucket tmp); policy tmp_on_s3 with the single disk s3_tmp.
+26.12: config.d/tmp.yaml, exactly the two lines of the slide.
+SELECT name, value, changed FROM system.server_settings WHERE name IN ('temporary_data_in_cache', 'tmp_policy');   -- s3_cache 1, tmp_on_s3 1
+
+SELECT URL, count() AS c FROM hits GROUP BY URL ORDER BY c DESC LIMIT 3
+SETTINGS max_bytes_before_external_group_by = '500M', max_bytes_ratio_before_external_group_by = 0, max_threads = 16;
+
+26.11 with temporary_data_in_cache only: fails in 0.5 s —
+  Code: 243. Failed to reserve 20345 bytes for temporary file: reason cannot evict enough space (... total size: 429482950/1073741824 ...
+  Ephemeral hold 409.59 MiB ...): While executing AggregatingTransform. (NOT_ENOUGH_SPACE)
+  (temporary data may take the probationary 40% of an SLRU cache: 0.4 of 1 GiB)
+26.11 with both settings: the query works, but the cache is not used: all the temporary data goes to S3 (as the PR says, tmp_policy won).
+26.12 with both settings: 2.1 s; query_log ProfileEvents:
+  ExternalProcessingFilesTotal 1024, ExternalProcessingCompressedBytesTotal 2533423675 (4.9 GB uncompressed, LZ4),
+  ExternalProcessingFilesFallbackFromCache 1024, ExternalProcessingCompressedBytesFallbackFromCache 2093972851   -> 0.44 GB stayed in the cache
+  S3PutObject 46, S3DeleteObjects 46
+The result is the same as in memory: http://liver.ru/belgorod/page/1006.jки/доп_приборы 3288173, http://kinopoisk.ru 1625250, ...
+
+Where the files are, during SELECT URL, Title FROM hits ORDER BY URL, Title FORMAT Null SETTINGS max_bytes_before_external_sort = '1G',
+max_bytes_ratio_before_external_sort = 0:
+  aws s3 ls --recursive --summarize s3://tmp/srv/   ->  271 objects, 2.9 GB;   SELECT count(), sum(downloaded_size) FROM system.filesystem_cache  ->  312, 409.48 MiB
+  after the query: 0 objects, an empty cache.
+
+No timings on the slide: with MinIO on the same machine, writing to "S3" is as fast as writing to the local cache (26.11 with tmp_policy only
+1.7 s, 26.12 1.9 s, load average 120). The gain is for real object storage, where the local cache is the fast tier.
+Also in #135912: temporary files on an object storage disk are removed when the query is cancelled (before, they stayed until a restart).
+The settings themselves are not new; using them together is. In the changelog this is an Improvement.
+
+-->
+
+<p style="color: gray; font-size: 14pt; margin-top: 0.3em;">Developer: Alexey Milovidov.</p>
+</section>
 
 <section class="slide snow" style="background: url(pictures/back9.jpg); background-size: cover;">
 <h2 style="color: black; -webkit-text-stroke: 1.5px white; paint-order: stroke fill;">Bonus 🎅</h2>
