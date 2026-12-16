@@ -2213,7 +2213,296 @@ The settings themselves are not new; using them together is. In the changelog th
 <h2 style="color: black; -webkit-text-stroke: 1.5px white; paint-order: stroke fill;">Bonus 🎅</h2>
 </section>
 
-<!-- TODO: section fragment 'bonus' is not ready yet -->
+<section class="slide">
+<h2>PromQL completeness 🧪</h2>
+
+<p style="margin-top: -0.3em;">A <b>TimeSeries</b> table is tested against Prometheus itself:</p>
+
+<p style="line-height: 1.5;">&mdash; the Prometheus <b>compliance</b> suite: <b style="color: green;">100%</b> &mdash; 539 queries of 539;
+<br/>&mdash; Prometheus' own <b>promqltest</b> files: <b style="color: green;">96.5%</b> &mdash; 93% in 26.11;
+<br/>&mdash; the functions of Prometheus 3.16: <b style="color: green;">82 of 91</b> &mdash; 74 in 26.11;
+<br/>&mdash; the aggregation operators: <b style="color: green;">13 of 14</b>.</p>
+
+<p>Not yet: PromQL over <b>native histograms</b> (26.12 only stores them),
+<br/>and the experimental <b>info</b>, <b>limit_ratio</b>, <b>histogram_quantiles</b>.</p>
+
+<!-- Demo / sources:
+
+The CI of ClickHouse runs tests/integration/test_prometheus_protocols/test_compliance.py on every commit and stores the scores:
+https://clickhouse-builds.s3.amazonaws.com/REFs/master/<sha>/promql_compliance/promql_compliance_result.json
+
+The commit where 26.12 was branched (fd8a560aefc8a2437409d122fe8d3cb923835927, built as 26.12.1.2846):
+  compliance        (github.com/prometheus/compliance promql-test-queries.yml, against a reference Prometheus): 539 passed of 539 = 100%
+  extended_support  (Prometheus' promql/promqltest/testdata at e2e28adeee = Prometheus 3.16.0): 802 passed, 16 failed, 13 unsupported of 831 = 96.51%
+                    (not counted: 6 excluded files — info, type_and_unit, fill-modifier, extended_vectors, duration_expression, unquoted_utf8_names;
+                     243 excluded assertions)
+  native_histograms (the native-histogram cases of the same files): 10 of 374 = 2.7% — "PromQL queries do not evaluate native histograms yet"
+The commit where 26.11 was branched (e3a18a72646259f220864b955fde7531e13fa505, 2026-11-19):
+  compliance 539 of 539; extended_support 681 of 732 = 93.03% (an older snapshot of the Prometheus tests, 3da2514e).
+What still fails in 26.12 (the breakdown in the JSON): duplicate series after dropping __name__ in some cases (5), quantile_over_time with a
+time-varying quantile and a fixed @ (8), quantile with a non-constant parameter (1), limit_ratio (1), histogram_quantiles (2), inf/NaN corner cases (8).
+
+Functions: the 91 entries of promql/parser/functions.go of Prometheus 3.16.0, each called through prometheusQuery on the test servers
+(/home/ubuntu/rel2612/work/bonus/probe_promql.py):
+  26.12.1.2858: 82 work. Missing 9: histogram_avg, histogram_count, histogram_sum, histogram_stddev, histogram_stdvar, histogram_fraction
+                (all for native histograms), histogram_quantiles, info, start_timestamp (experimental in Prometheus).
+  26.11.1.2934: 74 work. The 8 added in 26.12: sort, sort_desc, sort_by_label, sort_by_label_desc, start, end,
+                double_exponential_smoothing, integral.
+Aggregation operators, same way: sum min max avg group stddev stdvar count count_values topk bottomk quantile limitk work;
+limit_ratio -> "Aggregation operator 'limit_ratio' is not implemented".
+Syntax that is not parsed yet (experimental in Prometheus 3.x): duration expressions `m[2m + 3m]`, `fill` modifiers, `anchored` / `smoothed`.
+Works: offset, @ (also `up @ -100`, `@ start()`), subqueries, bool, on/ignoring, group_left/right, and/or/unless, atan2, regex matchers.
+
+Earlier decks: 26.9 "85%+ of PromQL"; 26.10 "100% basic, 93% extended".
+The settings enable_time_series_table and enable_time_series_aggregate_functions are still required (tier: PrivatePreview in system.settings);
+the changelog lists all of this under "Experimental Feature".
+
+-->
+
+<p style="color: gray; font-size: 14pt; margin-top: 0.3em;">Developers: Foad Lotfifar, Kirill Shokhin, Vitaly Baranov, Valery Petrov, James Cunningham.</p>
+</section>
+
+<section class="slide">
+<h2>New in PromQL 🧪</h2>
+
+<p style="margin-top: -0.3em;">How far did the reindeer fly in the last hour? 🦌</p>
+
+<p><code style="font-size: 12pt; line-height: 1.3;">SELECT <b style="color: green;">tags['reindeer']</b> AS reindeer, round(value / 3600, 1) AS km
+FROM prometheusQuery(north_pole.metrics,
+    '<b style="color: green;">sort_desc</b>(topk(3, <b style="color: green;">integral</b>(sleigh_speed_kmh[1h])))', now());
+
+<span style="color: gray;">-- Rudolph 95.4   Blitzen 90.7   Donner 85</span>
+</code></p>
+
+<p style="margin-top: 0.3em; line-height: 1.5;">&mdash; <b>sort</b>, <b>sort_desc</b>, <b>sort_by_label</b>, <b>sort_by_label_desc</b>;
+<br/>&mdash; <b>integral</b>, <b>double_exponential_smoothing</b>, <b>start()</b>, <b>end()</b>;
+<br/>&mdash; the tags are a <b>Map</b>; <b>sum(rate(metric[5m]))</b> is 1.8 times faster.</p>
+
+<!-- Demo (own server on port 9540, config.d: prometheus handlers on port 9545, profile: enable_time_series_table = 1,
+     enable_time_series_aggregate_functions = 1; the table is bonus.prom, called north_pole.metrics on the slide):
+
+CREATE TABLE bonus.prom ENGINE = TimeSeries;       -- SHOW CREATE: SETTINGS version = 13 (the bucketed tags table, #136747), a `histograms` column (#122051)
+INSERT INTO bonus.prom (metric_name, tags, samples)
+SELECT 'sleigh_speed_kmh', map('reindeer', r, 'job', 'sleigh'),
+       arrayMap(i -> (toStartOfMinute(now64(3)) - toIntervalSecond((240 - i) * 15), round(40 + 5 * n + 20 * sin(i / 12 + n) + i / 8, 2)), range(241))
+FROM (SELECT arrayJoin([('Dasher', 0), ('Dancer', 1), ('Prancer', 2), ('Vixen', 3), ('Comet', 4), ('Cupid', 5), ('Donner', 6), ('Blitzen', 7), ('Rudolph', 8)]) AS t, t.1 AS r, t.2 AS n);
+  -- also gifts_wrapped_total{elf, workshop} (8 series) and up{job, instance} (3 series), one hour of samples every 15 seconds
+
+SELECT tags['reindeer'] AS reindeer, round(value / 3600, 1) AS km
+FROM prometheusQuery(bonus.prom, 'sort_desc(topk(3, integral(sleigh_speed_kmh[1h])))', '2026-12-16 04:18:00');
+  -- Rudolph 95.4   Blitzen 90.7   Donner 85       (km/h integrated over seconds, hence / 3600; the time is the last sample of the test data)
+integral(v[1h], 0 | 1 | 2): the left point, the right point, the trapezoidal rule (default)  ->  95.31 / 95.39 / 95.35 for Rudolph at another time.
+  A new function of Prometheus 3.16 (experimental there). Aggregate function: timeSeriesIntegralToGrid.
+sort_by_label(rate(gifts_wrapped_total[5m]) * 3600, "elf")  ->  Alabaster, Bushy, Pepper, Shinny, Sugarplum, Wunorse, elf2, elf10   (natural order: elf2 before elf10)
+double_exponential_smoothing(sleigh_speed_kmh{reindeer="Rudolph"}[10m], 0.5, 0.3)  ->  115.7     (timeSeriesDoubleExponentialSmoothingToGrid)
+prometheusQueryRange(bonus.prom, 'end() - start()', '2026-12-16 04:08:00', '2026-12-16 04:18:00', 300)  ->  600 at every step
+SET dialect = 'promql', promql_database = 'bonus', promql_table = 'prom';   sort_by_label_desc(sum by (workshop) (increase(gifts_wrapped_total[1h])), "workshop")   -- south, north
+toTypeName(tags): Map(String, String) in 26.12, Array(Tuple(String, String)) in 26.11 (#135868; CAST(tags, 'Array(Tuple(String, String))') gives the old form).
+'up @ -100' is accepted, 'rate(up[0s])' is rejected, as in Prometheus (#136376).
+HTTP API: curl --get 'http://127.0.0.1:9545/prometheus/api/v1/query' --data-urlencode 'query=sort_desc(topk(3, sleigh_speed_kmh))'
+  -> {"status":"success","data":{"resultType":"vector","result":[{"metric":{"__name__":"sleigh_speed_kmh","job":"sleigh","reindeer":"Blitzen"},"value":[...,"124.13"]}, ...
+  -H 'Accept-Encoding: gzip' -> Content-Encoding: gzip (#125230); time='2026-12-16 04:18:00' and nocache=1 are accepted (#125274, #122900).
+Native histograms: stored from remote write and INSERT into the `histograms` column, returned by remote read and SELECT; "PromQL queries do not
+evaluate native histograms yet and ignore them" (#122051, #137475).
+"sum(rate(metric[5m])) is about 1.8 times faster in a benchmark with 100,000 series" is from the changelog (#126763), not measured here.
+
+-->
+
+<p style="color: gray; font-size: 14pt; margin-top: 0.3em;">Developers: Foad Lotfifar, Kirill Shokhin, Vitaly Baranov, Valery Petrov, James Cunningham.</p>
+</section>
+
+<section class="slide">
+<h2>An AI agent in the client</h2>
+
+<p style="float: right; margin-top: -0.3em;">Demo.</p>
+<p style="margin-top: -0.3em;">25.7: <b>??</b> wrote one SQL query. 26.12: <b>?</b> is an agent.</p>
+
+<p><code style="font-size: 11pt; line-height: 1.3;">:) <b style="color: green;">?</b> which 5 countries have the most nice children?
+<span style="color: gray;">⚙ list_tables   ⚙ show_create_table (table: children)   ⚙ run_readonly_query</span>
+:) SELECT country, COUNT(*) AS nice_children_count FROM santa.children
+   WHERE behavior = 'nice' GROUP BY country ORDER BY nice_children_count DESC LIMIT 5;
+</code></p>
+
+<p style="margin-top: 0.3em; line-height: 1.4;">&mdash; sees your recent queries, their results and errors: <b>? fix</b>;
+<br/>&mdash; explores the schema and the documentation;
+<br/>&mdash; runs read-only queries itself, anything else after you confirm;
+<br/>&mdash; <b>? login</b>: Anthropic, OpenAI, Gemini, Bedrock, Ollama, LM Studio,
+<br/>&emsp; or <b>aiGenerate</b> on the server: no setup in the client.</p>
+
+<!-- Demo: for the live demo — clickhouse-client with ANTHROPIC_API_KEY (or `? login`), then:
+  ? which pages of the hits table got the most traffic from search engines?
+  SELECT nmae FROM system.tables LIMIT 3     -> error, "Type ? fix to have the AI agent fix the error."   ? fix
+  ? model      ? clear
+
+What was run here (26.12.1.2858, clickhouse-client against the worker's own server; NO cloud provider and no credentials of any kind were used):
+- A local model: Ollama in Docker (127.0.0.1:19540), qwen2.5:7b with num_ctx 16384 on CPU. OLLAMA_HOST=127.0.0.1:19540, HOME pointed at a scratch directory.
+- `?` at an empty prompt switches the prompt from `:)` to `:?` and hints `login` (Backspace returns to `:)`).
+- `? login` showed:
+    Choose the AI provider of the `?` command.
+    The agent sends your questions, your recent queries with their results and errors, and what it
+    looks up in the schema to the provider you choose.
+    ❯ Ollama at http://127.0.0.1:19540
+      Anthropic: an API key
+      OpenAI: an API key
+      Google: an API key
+      Amazon Bedrock: the credentials of AWS
+    A model server of your own, with 2 models
+  then the list of the models of Ollama, then "Remember this for future sessions in ~/.config/clickhouse/ai.xml? [Y/n]".
+  The file gets <ai><provider>openai</provider><api_key>not-needed</api_key><base_url>http://127.0.0.1:19540/v1</base_url><model>...</model></ai>.
+  (The `ant` sign-in of Anthropic is offered first when the `ant` tool is installed; it is not installed here. Not tested: API keys, `ant`, Bedrock, Gemini.)
+- `? model` showed the menu of the models ("The AI agent uses openai (qwen-ch:latest) at http://127.0.0.1:19540. The models to choose from: ...").
+- The session of the video on the next slide (database santa: children 200 000 rows, gifts 400 000 rows, reindeer 9 rows):
+    ? which 5 countries in the santa database have the most nice children?
+      ⚙ list_tables (database: santa)  ✓ children, gifts, reindeer
+      ⚙ show_create_table (database: santa, table: children)
+      ⚙ run_readonly_query
+      north-pole :) SELECT country, COUNT(*) AS nice_children_count FROM santa.children WHERE behavior = 'nice' GROUP BY country ORDER BY nice_children_count DESC LIMIT 5;
+      India 42138, United States 31209, Brazil 19856, Japan 14983, Germany 11892  + the answer in words
+    SELECT nmae, top_speed_kmh FROM reindeer ORDER BY top_speed_kmh DESC LIMIT 3
+      Code: 47 ... Unknown expression identifier `nmae`. Maybe you meant: ['name'] ...  "Type ? fix to have the AI agent fix the error."
+    ? fix
+      ⚙ run_readonly_query   north-pole :) SELECT name, top_speed_kmh FROM santa.reindeer ORDER BY top_speed_kmh DESC LIMIT 3;   Comet 110, Blitzen 108, Donner 101
+  A 7B model is talkative and sometimes prints a query instead of running it (the first take did); the slide shows the tool calls without its prose.
+  The question on the slide is shortened ("in the santa database" removed): the small model needed the database name, a large one does not.
+- With nothing configured (empty HOME, no environment variables) the first question shows the same provider menu:
+  "The AI agent is not available: no AI provider is configured. Choose one to set it up."
+- The server-side fallback: CREATE NAMED COLLECTION ai_local AS provider = 'openai', endpoint = 'http://127.0.0.1:19540/v1/chat/completions', model = ..., api_key = ...;
+  the profile setting ai_function_text_default_credentials = 'ai_local' (it has to be in the user's profile on the server: passing it on the client's command line
+  is not enough). SELECT aiGenerate('...') works, and `?` then answers through the server without a provider menu; over this text protocol the 7B model
+  wrote its tool call in a wrong format, so the query was not run — the path works, the small model does not follow it.
+- 26.11: `?? how many reindeer` -> "AI SQL generator is not initialized. Please set OPENAI_API_KEY or ANTHROPIC_API_KEY ..." (the one-shot generator that appeared in 25.7: #83314 by Kaushik Iska, July 2025).
+
+Read-only queries run with readonly = 1, a 30-second and a 10 GiB limit; table functions, dictGet, external engines and views need a confirmation (docs).
+The agent's own queries are tagged log_comment = 'clickhouse-ai-agent'. Env: ANTHROPIC_API_KEY, ANTHROPIC_AUTH_TOKEN, ANTHROPIC_BASE_URL, OPENAI_API_KEY, OPENAI_BASE_URL,
+GOOGLE_API_KEY / GEMINI_API_KEY, AWS_BEARER_TOKEN_BEDROCK. Config: ai.provider, ai.model, ai.base_url, ai.api, ai.api_key_command, ai.auth_token_command, ai.max_steps (24), ai.system_prompt.
+
+-->
+
+<p style="color: gray; font-size: 14pt; margin-top: 0.3em;">Developer: Alexey Milovidov.</p>
+</section>
+
+<section class="slide" style="background: #16181d; padding: 0;">
+<video style="width: 100%; height: 100%; object-fit: contain;" preload="metadata" poster="pictures/bonus_ai_agent_poster.png" loop><source src="pictures/bonus_ai_agent.mp4" type="video/mp4"></video>
+</section>
+<!-- bonus_ai_agent.mp4 (36 s, 2020x1136, H.264, 1.8 MB): the `?` agent of clickhouse-client 26.12.1.2858 with a LOCAL model (Ollama, qwen2.5:7b, on CPU):
+     the question about the nice children (list_tables, show_create_table, run_readonly_query, the answer), then a query with a typo and `? fix`.
+     Played 2.5 times faster than recorded (94 s), pauses cut to 1.2 s. A 104x30 terminal: tmux capture-pane frames rendered through Chromium (DejaVu Sans Mono),
+     encoded with ffmpeg. Scripts: /home/ubuntu/rel2612/work/bonus/{record_ai.sh,render2.py}; the text of the session: frames_ai2.txt.
+     ai.xml of the session also had temperature = 0 and a system_prompt asking for brevity (the model ignored the latter).
+     Replace with a recording against a frontier model if wanted: the flow is the same, the prose is shorter. -->
+
+<section class="slide">
+<h2>Predictive autocomplete 🧪</h2>
+
+<p style="margin-top: -0.3em;"><code style="font-size: 14pt; line-height: 1.3;">$ clickhouse-client <b style="color: green;">--autocomplete_model</b> 1
+</code></p>
+
+<p><code style="font-size: 12pt; line-height: 1.3;">:) SELECT gift, count() FROM gifts WHERE status = <span style="color: #999;">▏</span>
+                                                  <span style="color: gray;">'wrapped'
+                                                  'loaded'
+                                                  'made'</span>
+</code></p>
+
+<p style="margin-top: 0.3em; line-height: 1.5;">&mdash; a model of <b>your own queries</b>: the last 30 days
+<br/>&emsp; from <b>system.user_query_log</b>, plus the current session;
+<br/>&mdash; predicts the next token: a keyword, a name, a literal with its value;
+<br/>&mdash; sure &mdash; one hint in the line, <b>Tab</b>; not sure &mdash; up to three, <b>Down</b>, <b>Tab</b>;
+<br/>&mdash; an n-gram model, no neural network; queries with secrets are not learned.</p>
+
+<!-- Demo: clickhouse-client --autocomplete_model 1     (also clickhouse-local; needs the default --hints 1 and highlighting)
+
+Run on 26.12.1.2858 against the worker's own server. The history: 48 queries over the tables santa.gifts / children / reindeer, such as
+  SELECT gift, count() FROM gifts WHERE status = 'wrapped' GROUP BY gift ORDER BY count() DESC;
+  SELECT country, count() FROM children WHERE behavior = 'nice' GROUP BY country ORDER BY count() DESC LIMIT 10;
+  SELECT count() FROM gifts WHERE status = 'loaded';
+(SELECT count(), uniqExact(query) FROM system.user_query_log WHERE type = 'QueryFinish' AND current_database = 'santa'  ->  107, 41)
+
+What the client showed while typing (gray = hint):
+  SELECT ▏                      ->  a list: gift / country / count                 (Down selects, Tab accepts)
+  SELECT gift, ▏                ->  count / sum
+  SELECT gift, count() ▏        ->  FROM   in the line                             (Tab accepts)
+  ... FROM ▏                    ->  gifts / children / santa
+  ... FROM gifts ▏              ->  WHERE  in the line;  then  status,  then  =
+  ... WHERE status = ▏          ->  'loaded' / 'wrapped' / 'made'                  (the order follows the history; the slide shows the order of the video)
+  ... = 'wrapped' ▏             ->  GROUP / ;      then BY, gift, ORDER, BY in the line, count / sum, DESC in the line
+  SELECT count() FROM children WHERE behavior = ▏   ->  'nice' / 'naughty'
+With several hints Tab alone prints the candidates, readline-style; Down selects the first one.
+
+From the PR (#109244): a Kneser-Ney n-gram (Markov) model; at the start of an interactive session the client reads the user's own queries of the last
+30 days (at most 700) from system.user_query_log (no grants needed), then learns every successful query of the session. A token with a probability
+of at least 0.8 is shown alone in the line; otherwise up to three tokens with a probability of at least 0.02 each. The text before the cursor is
+compared case-insensitively and with any literal in place of a literal. On 396 public queries: the next token is among the shown hints at 59% of
+the positions; the inline hint is right in 88% of the cases when it is shown. Queries with [HIDDEN] parts are not learned.
+"This continues #69641 (by iyubondyrev) and supersedes it": the 2024 pull request "Autocomplete" (a bundled transformer model and Markov models
+seeded from the query history). The inline hints themselves (--hints) appeared in 26.7 (#108070).
+
+-->
+
+<p style="color: gray; font-size: 14pt; margin-top: 0.3em;">Developers: iyubondyrev, Alexey Milovidov.</p>
+</section>
+
+<section class="slide" style="background: #16181d; padding: 0;">
+<video style="width: 100%; height: 100%; object-fit: contain;" preload="metadata" poster="pictures/bonus_autocomplete_poster.png" loop><source src="pictures/bonus_autocomplete.mp4" type="video/mp4"></video>
+</section>
+<!-- bonus_autocomplete.mp4 (28 s, 2096x1180, H.264, 0.7 MB): clickhouse-client 26.12.1.2858 --autocomplete_model 1, a 112x31 terminal.
+     Two queries are entered almost without typing: "SELECT ", ", ", "() " and spaces are typed, every word is a hint accepted with Tab
+     (after Down when there are several):
+       SELECT gift, count() FROM gifts WHERE status = 'wrapped' GROUP BY gift ORDER BY count() DESC
+       SELECT count() FROM children WHERE behavior = 'nice'
+     Played 1.5 times faster than recorded (43 s). The gray of the hints is rendered a little lighter than in a default terminal theme to survive a projector.
+     Scripts: /home/ubuntu/rel2612/work/bonus/{record_ac.py,render3.py}. -->
+
+<section class="slide">
+<h2>clickhouse-metrics-agent 🧪</h2>
+
+<p style="margin-top: -0.3em;"><b>system.asynchronous_metrics</b> of any machine, without a server on it:</p>
+
+<p><code style="font-size: 11.5pt; line-height: 1.3;">$ <b style="color: green;">clickhouse-metrics-agent</b> --print-schema | clickhouse-client
+$ <b style="color: green;">clickhouse-metrics-agent</b> --url https://ch.example.com:8443/ --hostname rudolph
+
+SELECT toStartOfMinute(event_time) AS t,
+       round(100 * avgIf(value, metric = 'OSUserTimeNormalized')) AS cpu,
+       round(avgIf(value, metric = 'OSMemoryAvailable') / 1e9) AS free_gb
+FROM system_metrics WHERE hostname = 'rudolph' GROUP BY t ORDER BY t DESC LIMIT 3;
+</code></p>
+
+<p style="margin-top: 0.3em; line-height: 1.5;">&mdash; a static binary of <b>10 MB</b>, built with <b>ninja clickhouse-metrics-agent</b>;
+<br/>&mdash; CPU, memory, disks, network, cgroups, PSI, sensors &mdash; every second;
+<br/>&mdash; HTTPS, zstd, async inserts; keeps the data if the server is away.</p>
+
+<!-- Demo:
+
+The official builds do not ship the binary: the target is EXCLUDE_FROM_ALL, "built on request with `ninja clickhouse-metrics-agent`"
+(nothing at builds.clickhouse.com/{master,26.12}/aarch64/clickhouse-metrics-agent). Tested with a binary found in a local build tree of early December
+(/home/ubuntu/ClickHouse1-prworker-2/build/programs/clickhouse-metrics-agent, 2026-12-02, reports version 26.12.1.1; copied, not rebuilt):
+static-pie aarch64, 95 MB with debug info, 10 302 440 bytes after llvm-strip.
+
+./clickhouse-metrics-agent --print-schema
+  CREATE TABLE system_metrics (event_date Date MATERIALIZED toDate(event_time), event_time DateTime CODEC(Delta(4), Default), hostname LowCardinality(String),
+      metric LowCardinality(String), key LowCardinality(String), value Float64)
+  ENGINE = ReplacingMergeTree PARTITION BY toYYYYMM(event_date) ORDER BY (hostname, metric, key, event_time);
+./clickhouse-metrics-agent --print-schema | clickhouse-client --port 9540 --database bonus
+for h in dasher dancer rudolph; do ./clickhouse-metrics-agent --url 'http://127.0.0.1:8540/?database=bonus' --hostname $h & done
+  -- three agents on the SAME test machine under different host names (there is only one machine), so the three "hosts" report the same numbers;
+  -- that is why the slide filters one host. `key` is the CPU core, the block device, the network interface, ...
+  "Sending metrics of host rudolph to table system_metrics every 10 sec, collected every 1 sec"
+After 28 minutes: 2.15 million rows per host (about 1270 rows per second on this 96-core machine: 113 metrics, 1372 metric+key pairs),
+  1691 distinct seconds in a span of 1691 seconds — although the server was restarted twice in the meantime:
+  "Cannot send metrics, will retry with the next batch: ... Connection refused" x9 in the agent's log, and no gap in the data.
+  All inserts are asynchronous: 298 AsyncInsertFlush queries in system.query_log. 6.49 million rows take 3.92 MiB on disk (105 MiB uncompressed).
+  ps: CPU time 14 s in 28 minutes (0.8% of a core), RSS 23 MB (the PR says 9-10 MB at peak; here it held the pending batches during the restarts).
+The query of the slide (database bonus):
+  2026-12-16 04:50:00   cpu 44   free_gb 52
+  2026-12-16 04:49:00   cpu 44   free_gb 53
+  2026-12-16 04:48:00   cpu 44   free_gb 47
+Options: --url, --user, --password (or CLICKHOUSE_USER / CLICKHOUSE_PASSWORD), --table, --hostname (default: the FQDN), --interval (1), --send-interval (10),
+--exclude (default `jemalloc.`), --max-pending-bytes (64 MiB), --ca-file, --once (print one sample as TSV), --print-schema.
+HTTPS was not tested here (plain HTTP to 127.0.0.1); "zstd, about 25x" and the list of metric groups are from the PR (#135325). Closes the 2023 idea #54235.
+
+-->
+
+<p style="color: gray; font-size: 14pt; margin-top: 0.3em;">Developer: Alexey Milovidov.</p>
+</section>
 
 <section class="slide">
 <h2>ClickHouse on Windows 🧪</h2>
