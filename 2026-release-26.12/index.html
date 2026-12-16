@@ -703,7 +703,335 @@ Speed, the same server, the setting off and on (the machine was busy with other 
 -->
 </section>
 
-<!-- TODO: section fragment 'codecs' is not ready yet -->
+<section class="slide">
+<h2>Wallaby: a codec for floats 🧪</h2>
+
+<a href="https://github.com/ClickHouse/ClickHouse/pull/113575"><img style="float: right; width: 25%; margin: 0 -2em 0 1em;" src="pictures/codecs_wallaby_logo.jpg" alt="Wallaby"/></a>
+
+<p style="margin-top: -0.3em;">Lossless compression of <b>Float32</b> and <b>Float64</b>:
+<br/>metrics, sensors, prices, coordinates.</p>
+
+<p><code style="font-size: 12pt; line-height: 1.3; width: 68%;">SET <b style="color: green;">enable_wallaby_codec</b> = 1;
+CREATE TABLE north_pole (
+    time DateTime,
+    temperature Float32 CODEC(<b style="color: green;">Wallaby</b>),
+    snow_depth  Float32 CODEC(<b style="color: green;">Wallaby</b>)
+) ORDER BY time;
+</code></p>
+
+<p style="margin-top: 0.3em; line-height: 1.45;">1. Floats become integers: decimals, fractions, or bit patterns.
+<br/>2. Every value is predicted from the previous ones.
+<br/>3. Entropy coding, with an alphabet fitted to every block.</p>
+
+<!-- Demo (26.12.1.2858):
+
+SET enable_wallaby_codec = 1;     -- experimental; without it: "Codec Wallaby is experimental and not meant to be used in production.
+                                  --   You can enable it with the 'enable_wallaby_codec' setting."
+CREATE TABLE north_pole
+(
+    time DateTime, station LowCardinality(String),
+    temperature Float32 CODEC(Wallaby), snow_depth Float32 CODEC(Wallaby),
+    t_default Float32, t_zstd Float32 CODEC(ZSTD(3)), t_gorilla Float32 CODEC(Gorilla, ZSTD(3)), t_alp Float32 CODEC(ALP)
+) ENGINE = MergeTree ORDER BY (station, time);
+
+INSERT INTO north_pole
+SELECT toDateTime('2026-12-01 00:00:00') + number % 1000000 * 60 AS time, 'station-' || toString(intDiv(number, 1000000)) AS station,
+       round(-25 + 10 * sin(number / 1440 * 2 * pi()) + randNormal(0, 0.7), 1) AS temperature,
+       round(greatest(0, 80 + 30 * sin(number / 50000) + randNormal(0, 2))) AS snow_depth,
+       temperature, temperature, temperature, temperature
+FROM numbers(10000000);
+OPTIMIZE TABLE north_pole FINAL;
+
+SELECT name, compression_codec, formatReadableSize(data_compressed_bytes) FROM system.columns WHERE table = 'north_pole';
+  temperature  CODEC(Wallaby)              6.84 MiB      (38.15 MiB uncompressed: one decimal digit, a daily wave plus noise)
+  snow_depth   CODEC(Wallaby)              4.20 MiB
+  t_default    (no codec)                  9.67 MiB      <- adaptive codec selection (the default in 26.12) picks ALP for this column
+  t_zstd       CODEC(ZSTD(3))             13.28 MiB
+  t_gorilla    CODEC(Gorilla(4), ZSTD(3)) 20.41 MiB
+  t_alp        CODEC(ALP)                  9.68 MiB
+SELECT column, codec_block_counts FROM mergeTreeCodecBlockCounts(currentDatabase(), 'north_pole');   -- temperature {'Wallaby':611}, t_default {'ALP':610,'ALP, LZ4':1}
+
+Where it applies (checked): Float32, Float64, Nullable(Float*), Array(Float*). Not: integers, Decimal, BFloat16, LowCardinality
+  ("Codec Wallaby is not applicable for Int32 because the data type is not Float*"). No parameters: Wallaby(3) is an error.
+  `CODEC(Wallaby, ZSTD)` is accepted; `CODEC(Delta, Wallaby)` is rejected as meaningless (the codec does its own differencing).
+For a whole table: SETTINGS default_compression_codec = 'FirstApplicable(Wallaby, ZSTD(3))' — checked: Float32/Float64 columns are written
+  with Wallaby, the other columns with the second alternative.
+system.codecs: Wallaby, method byte 162 (0xa2), tier Experimental: "Lossless compression of floating-point columns: integerization
+  (decimals and other rational grids), prediction, and entropy coding with an alphabet fitted to the block."
+
+How it works (the comment at the top of src/Compression/Wallaby.cpp and the description of #113575):
+  a block is split into chunks of up to 16384 values; the method of every chunk is chosen by measuring.
+  1. Front-end: value = n / scale (decimals, but also averages over 3, 12 or 60 samples: any rational grid, found by continued fractions);
+     or value = n * scale; or the bit patterns in numeric order with the common trailing zeros removed. Values with no integer
+     (NaN, infinities) or the few values off the grid are stored separately as exceptions.
+  2. A common divisor and a base are removed, then differences of order 0 to 7.
+  3. tANS with 4 interleaved states; the alphabet mixes dictionary symbols for frequent exact values with bins whose low bits are stored raw;
+     zero runs are symbols of their own. The model is a few parameters, so the header stays small on the 8192-16384 values of a MergeTree block.
+The logo is from the pull request (1199x1312; here 800x875).
+Patents: the mantissa erasure of Elf, Elf+, SElf* and Kangaroo is covered by US 12,289,120 B2; Wallaby does not implement it.
+Floating-point codecs in ClickHouse: Gorilla, DoubleDelta (2019), FPC (2022), ALP (26.3, GA in 26.11), PCO (26.10, beta), Wallaby (26.12).
+
+-->
+
+<p style="color: gray; font-size: 14pt; margin-top: 0.3em;">Developer: Alexey Milovidov.</p>
+</section>
+
+<section class="slide">
+<h2>Wallaby vs. ALP, PCO and T64 🧪</h2>
+
+<p style="margin-top: -0.3em;">Compressed size of a column, MB:</p>
+
+<table style="font-size: 17pt; width: 100%; margin-left: 0; margin-top: 0.3em; line-height: 1.3;">
+<tr><th style="padding-left: 0;"></th><th>ZSTD</th><th>ALP</th><th>PCO</th><th><span style="color: green;">Wallaby</span></th><th style="padding-right: 0;">T64, ZSTD *</th></tr>
+<tr><td style="padding-left: 0;">Daily temperature, °C</td><td>63.3</td><td>58.4</td><td>46.3</td><td><b style="color: green;">36.6</b></td><td style="padding-right: 0;">44.0</td></tr>
+<tr><td style="padding-left: 0;">Snow depth, mm ❄️</td><td>9.2</td><td>61.1</td><td>10.0</td><td><b style="color: green;">4.8</b></td><td style="padding-right: 0;">7.5</td></tr>
+<tr><td style="padding-left: 0;">CPU idle, %</td><td>33.9</td><td>60.8</td><td>32.0</td><td><b style="color: green;">22.7</b></td><td style="padding-right: 0;">&mdash;</td></tr>
+<tr><td style="padding-left: 0;">Taxi fare, $</td><td>3.6</td><td>4.0</td><td>2.4</td><td><b style="color: green;">2.2</b></td><td style="padding-right: 0;">4.1</td></tr>
+</table>
+
+<p style="font-size: 14pt; color: gray; margin-top: -0.3em; line-height: 1.3;">* T64 is for integers: the same values as Int32 or Decimal.
+<br/>NOAA weather, 106M rows; machine metrics, 22M rows; taxi trips, 3M rows.</p>
+
+<p style="margin-top: 0.3em;">On 49 real columns: smaller than ALP and PCO on every one,
+<br/>in total <b>20% smaller than PCO</b> and 59% smaller than ALP.</p>
+
+<p>As fast as PCO. ALP is twice as fast: bit-packing, no entropy coding.</p>
+
+<!-- Demo (own measurement: 26.12.1.2858 on its own server pinned to 16 cores of c8g.24xlarge, Graviton4; the method of the pull request):
+one column per table, `x <type> CODEC(<codec>)`, MergeTree wide part, ORDER BY tuple(), rows in the order of the source table,
+SETTINGS ratio_of_defaults_for_sparse_serialization = 1 (no sparse serialization), max_threads = 1, enable_pco_codec = 1, enable_wallaby_codec = 1.
+Size = data_compressed_bytes of system.parts, in MB (10^6 bytes). Insert / select = the best of 2 inserts / 3 `SELECT x FORMAT Null`, seconds.
+Script and raw results: /home/ubuntu/rel2612/work/codecs/wallaby_bench.py, wallaby_results.tsv.
+
+Datasets (https://clickhouse.com/docs/getting-started/example-datasets):
+  noaa:    noaa_enriched.parquet, 2012-01-01 .. 2020-12-31, 105,768,263 rows, ORDER BY (station_id, date). The file has Int32 columns:
+           tempMax, tempMin in tenths of °C, precipitation in tenths of mm, snowDepth and snowfall in mm.
+           Float32 column = toFloat32(tempMax / 10) (°C with one decimal), toFloat32(snowDepth); the T64 column = the Int32 as it is.
+  mgbench: mgbench1.csv.xz (logs1, machine metrics), 22,023,859 rows, ORDER BY (machine_group, machine_name, log_time), Float32.
+  taxi:    nyc-taxi/trips_{0..2}.gz, 3,000,317 rows, ORDER BY pickup_datetime, Float64. The T64 column = Decimal(9, 2), exactly equal
+           to the float for every row of `fare` and `total` (1 row of 3M differs for `tip`; `distance` has more digits: no decimal twin).
+  sensors: sensors/monthly/2019-06_bmp180.csv.zst, 2,040,737 rows, ORDER BY (sensor_id, timestamp), Float32; Decimal(9, 2) is exact.
+
+Compressed size, MB:
+column                     rows |   NONE  ZSTD(3)  Gorilla,ZSTD(3)   ALP     PCO  Wallaby |    T64  T64,ZSTD(3) | Wallaby vs PCO / ALP / T64,ZSTD
+noaa.tempMax             105.8M | 423.23   63.32   113.89    58.43   46.31   36.59 |  74.87   43.98 | -21.0%  -37.4%  -16.8%
+noaa.tempMin             105.8M | 423.23   62.27   113.66    57.53   45.94   36.06 |  74.92   43.22 | -21.5%  -37.3%  -16.6%
+noaa.precipitation       105.8M | 423.23   72.93   123.02   129.59   43.67   36.85 | 138.95   46.80 | -15.6%  -71.6%  -21.3%
+noaa.snowDepth           105.8M | 423.23    9.15    10.70    61.13    9.98    4.77 |  89.83    7.49 | -52.2%  -92.2%  -36.4%
+noaa.snowfall            105.8M | 423.23    5.73     6.86    46.40    3.82    2.90 |  65.73    3.97 | -23.9%  -93.7%  -26.8%
+noaa.elevation           105.8M | 423.23    0.68     0.93    53.42    0.79    0.57 |      -       - | -27.9%  -98.9%
+mgbench.cpu_idle          22.0M |  88.13   33.87    45.35    60.84   31.97   22.74 |      -       - | -28.9%  -62.6%
+mgbench.cpu_user          22.0M |  88.13   31.95    47.47    56.93   31.82   18.71 |      -       - | -41.2%  -67.1%
+mgbench.load_one          22.0M |  88.13   44.51    61.59    66.83   44.81   26.49 |      -       - | -40.9%  -60.4%
+mgbench.mem_free          22.0M |  88.13   48.43    42.84    60.47   31.69   30.96 |      -       - |  -2.3%  -48.8%
+mgbench.bytes_in          22.0M |  88.13   58.92    56.83    75.45   48.84   48.29 |      -       - |  -1.1%  -36.0%
+taxi.fare                  3.0M |  24.01    3.65     4.75     4.02    2.40    2.18 |   6.10    4.12 |  -8.9%  -45.8%  -47.1%
+taxi.tip                   3.0M |  24.01    4.44     8.66     4.44    2.43    2.08 |   5.08    2.64 | -14.2%  -53.1%  -21.3%
+taxi.total                 3.0M |  24.01    6.15    11.68     5.37    4.17    3.23 |   6.18    4.65 | -22.6%  -40.0%  -30.6%
+taxi.distance              3.0M |  24.01    6.38    12.51     5.61    3.86    3.46 |      -       - | -10.4%  -38.4%
+taxi.pickup_lon            3.0M |  24.01    7.88     9.42    19.92    5.09    5.05 |      -       - |  -0.8%  -74.7%
+taxi.pickup_lat            3.0M |  24.01    8.43     9.46    18.42    5.54    5.51 |      -       - |  -0.5%  -70.1%
+sensors.temperature        2.0M |   8.17    2.25     2.70     2.20    1.10    0.78 |   3.33    1.73 | -29.4%  -64.5%  -55.0%
+sensors.pressure           2.0M |   8.17    3.79     2.93     2.95    1.64    1.61 |   5.25    4.01 |  -1.9%  -45.5%  -59.9%
+Total of the 19 columns:   ZSTD(3) 474.7   Gorilla,ZSTD(3) 685.3   ALP 790.0   PCO 365.9   Wallaby 288.8  (-21% vs PCO, -63% vs ALP);
+  Wallaby is the smallest on 19 of 19. The 10 columns with an integer or decimal twin: T64 470.2, T64,ZSTD(3) 162.6, Wallaby 127.0 (-22%).
+  The mgbench and taxi sizes are equal to those in the pull request to 0.1 MB.
+Time, total of the 19 columns, insert / select, seconds (shared machine, +-10%):
+  NONE 8.5 / 0.74   ZSTD(3) 11.1 / 1.65   ALP 13.6 / 0.73   PCO 29.4 / 3.03   Wallaby 20.9 / 2.04;
+  the 10 columns with a twin: T64,ZSTD(3) 5.0 / 0.75, Wallaby 10.3 / 1.28 — integers with T64 are about twice as fast to write and to read.
+T64 itself: `CODEC(T64)` on Float32 / Float64 -> "T64 codec is not supported for specified type Float32"; it accepts integers, Decimal, Date, DateTime.
+
+From the pull request #113575 (clickhouse local, 49 real columns: ClickBench hits cast to floats, mgbench, sensors, NOAA, cell towers, taxi):
+  total size: ZSTD(3) 2032.1 MB, ALP 3303.9 MB, PCO 1704.5 MB, Wallaby 1365.6 MB: 19.9% less than PCO and 58.7% less than ALP;
+  smaller than ALP on 49 of 49 and than PCO on 49 of 49; per column against PCO: from -55.3% to -0.5%, median -24.0%.
+  Scan of the 49 columns: PCO 7.51 s, Wallaby 7.02 s, ALP 3.94 s, CODEC(NONE) 6.09 s. Insert: PCO 60.7 s, Wallaby 51.1 s, ALP 26.4 s.
+  "ALP remains much faster than both entropy coders (1.9x faster to insert and 1.8x faster to scan than Wallaby in total): it is bit-packing.
+   Wallaby is for the columns where the size matters most."
+  Why it beats PCO here: every MergeTree compressed block (8192-16384 values) is coded on its own, and compressing every 64 KiB block
+  on its own costs PCO 20-45% of the ratio it has on a whole column.
+
+-->
+</section>
+
+<section class="slide">
+<h2>MinLZ: fast compression 🧪</h2>
+
+<p style="margin-top: -0.3em;">An LZ format by Klaus Post, implemented in ClickHouse.</p>
+
+<p><code style="font-size: 12pt; line-height: 1.3;">SET <b style="color: green;">enable_minlz_codec</b> = 1;
+CREATE TABLE letters_to_santa (d Date, child String, wish String)
+ORDER BY d SETTINGS default_compression_codec = '<b style="color: green;">MinLZ(4)</b>';
+</code></p>
+
+<p style="margin-top: 0.3em; line-height: 1.35;">&mdash; Levels <b>-1</b>, <b>1</b>, <b>2</b>: the class of LZ4.
+<br/>&emsp; MinLZ(1): 11% smaller data than LZ4, a bit faster both ways.
+<br/>&mdash; Levels <b>4</b> to <b>7</b> add Huffman coding, decoded with SIMD:
+<br/>&emsp; the size of ZSTD, decompression is two times faster.</p>
+
+<p style="margin-top: 0.3em;">Example: a full scan of hits, 10 million rows, CPU time:
+<br/><b>ZSTD(3): <span style="color: red;">4.9</span> sec.</b> &nbsp; <b>MinLZ(6): <span style="color: green;">3.5</span> sec.</b> &nbsp; Size: +2%. INSERT: the same.</p>
+
+<!-- Demo (26.12.1.2858):
+
+SET enable_minlz_codec = 1;       -- experimental; without it: "Codec MinLZ is experimental and not meant to be used in production.
+                                  --   You can enable it with the 'enable_minlz_codec' setting."
+CREATE TABLE letters_to_santa (d Date, child String, wish String) ENGINE = MergeTree ORDER BY d
+SETTINGS default_compression_codec = 'MinLZ(4)';
+INSERT INTO letters_to_santa SELECT toDate('2026-12-16') - number % 1000, 'child' || toString(number),
+    ['a sled', 'a snowman kit', 'candy canes', 'a wooden train', 'ice skates', 'a puppy'][number % 6 + 1] || ' and '
+    || ['a book', 'mittens', 'a red scarf', 'gingerbread'][number % 4 + 1] FROM numbers(3000000);
+SELECT name, default_compression_codec FROM system.parts WHERE table = 'letters_to_santa' AND active;    -- MinLZ(4)
+For one column: `wish String CODEC(MinLZ)` -> SHOW CREATE TABLE prints CODEC(MinLZ(1)): the default level is 1.
+Levels (checked): -1, 1, 2, 4, 5, 6, 7. MinLZ(0), MinLZ(3), MinLZ(8) -> "MinLZ codec level must be -1, 1, 2 or from 4 to 7, given 3".
+system.codecs: MinLZ, method byte 163 (0xa3), tier Experimental, generic compression: "LZ codec (MinLZ): very fast compression, fast
+  decompression. Levels -1, 1 and 2 are of the same class as LZ4; levels 4 to 7 add Huffman coding, in blocks that are decoded with SIMD."
+
+The format: MinLZ, https://github.com/minio/minlz (Klaus Post, MinIO, Apache-2.0, 2025), a successor of Snappy/S2. In ClickHouse it is
+an implementation in C++ with no library behind it (src/Compression/MinLZ*.h): the encoders write exactly the bytes of the reference
+implementation; the SIMD kernels are NEON, AVX2 and AVX-512 (chosen at run time on x86-64). It was suggested by the author of misa77
+in the pull request of MISA77 (#137004).
+
+Own spot check: ClickBench hits, every 10th row (9,998,060 rows, 105 columns, 6.2 GB uncompressed), every column in the same codec
+(SETTINGS default_compression_codec = '...', enable_adaptive_codec_selection = 0), own server pinned to 16 cores of c8g.24xlarge (Graviton4).
+INSERT ... SELECT with 4 threads (user CPU time, the minimum of 2 runs); SELECT * FORMAT Null with max_threads = 1 (user CPU time, the minimum of 3 runs).
+Script and raw results: /home/ubuntu/rel2612/work/codecs/lz_bench.py, lz_results.tsv.
+codec        size, MB  (vs LZ4)   INSERT CPU, s (vs LZ4)   scan CPU, s (vs LZ4)
+LZ4           2057.1    1.00         18.2   1.00              3.81   1.00
+LZ4HC(9)      1457.4    0.71        210.3  11.55              3.40   0.89
+ZSTD(1)       1376.0    0.67         22.6   1.24              5.46   1.43
+ZSTD(3)       1266.7    0.62         23.8   1.31              4.91   1.29
+MinLZ(-1)     2017.9    0.98         15.6   0.86              3.68   0.97
+MinLZ(1)      1718.0    0.84         17.3   0.95              3.77   0.99
+MinLZ(2)      1562.7    0.76         21.0   1.15              3.65   0.96
+MinLZ(4)      1535.2    0.75         18.1   0.99              3.42   0.90
+MinLZ(5)      1388.9    0.68         19.5   1.07              3.58   0.94
+MinLZ(6)      1291.4    0.63         24.1   1.33              3.53   0.93
+MinLZ(7)      1165.5    0.57         78.7   4.32              3.37   0.88
+MISA77(1)     1922.0    0.93         24.6   1.35              2.58   0.68
+MISA77(3)     1739.9    0.85         46.3   2.54              2.50   0.66
+MISA77(5)     1498.8    0.73        427.6  23.48              2.59   0.68
+MISA77(11)    1265.3    0.62        163.8   9.00              3.22   0.85
+So: MinLZ(6) against ZSTD(3): the table is 2% larger, the INSERT costs the same CPU (24.1 s against 23.8 s), a full scan takes 3.53 s
+of CPU instead of 4.91 s (x1.39). MinLZ(4) against LZ4: 25% smaller, the same INSERT, 10% less CPU to scan.
+Only the four large String columns (URL, Title, Referer, SearchPhrase, 2.9 GB uncompressed), SELECT ... FORMAT Null, user CPU:
+  LZ4 1.30 s (984 MB)   ZSTD(3) 1.89 s (550 MB)   MinLZ(1) 1.39 s (788 MB)   MinLZ(4) 1.20 s (737 MB)   MinLZ(6) 1.13 s (570 MB)   MinLZ(7) 1.07 s (480 MB)
+The sizes and the INSERT / scan ratios agree with the table for `hits` in the pull request (MinLZ(1): 0.85 / 0.93 / 1.01).
+
+From the pull request #137180 (codecs called on the blocks that MergeTree wrote, samples of hits, Amazon reviews, OnTime, NOAA and Bluesky,
+one core of Graviton4, geometric mean; ratio, compression MB/s, decompression MB/s):
+  LZ4 3.10 / 1112 / 3945     ZSTD(1) 5.16 / 650 / 2037    ZSTD(3) 5.44 / 544 / 2268    ZSTD(9) 5.74 / 93.6 / 2419
+  MinLZ(-1) 2.79 / 1999 / 6072   MinLZ(1) 3.48 / 1204 / 4612   MinLZ(2) 3.92 / 666 / 4369
+  MinLZ(4) 4.48 / 963 / 4886     MinLZ(5) 5.01 / 737 / 4544    MinLZ(6) 5.39 / 441 / 4385    MinLZ(7) 5.79 / 86.3 / 4506
+  "MinLZ(1) makes the data 11% smaller than LZ4 and is somewhat faster in both directions: compression is 1.08 times faster on Graviton4
+   and 1.04 times on the Xeon, and decompression is 1.17 and 1.06 times faster." "MinLZ(-1) compresses 1.8 times faster than LZ4."
+  "MinLZ(5), MinLZ(6) and MinLZ(7) are at the points of ZSTD(1), ZSTD(3) and ZSTD(9) in the compression ratio and the compression speed,
+   and are decompressed about twice as fast: 2.2, 1.9 and 1.9 times" (2.9, 2.4 and 2.25 times on a Xeon with AVX-512).
+ClickBench with MinLZ(6) / MinLZ(4) as the default codecs instead of ZSTD(3) / LZ4 (ClickHouse/ClickBench#3866, 8 machine types):
+  the data is 2.0% larger, the hot runs are 5% faster (geometric mean 0.949), the load is 2.4-3.6% slower on 4-16 vCPU.
+  The slow load on machines with less than 4 GiB of memory was fixed by #138229 (the working memory is reused between blocks).
+The next slide: the chart of these measurements (pictures/codecs_compression_speed.png).
+
+-->
+
+<p style="color: gray; font-size: 14pt; margin-top: 0.3em;">Developer: Alexey Milovidov.</p>
+</section>
+
+<section class="slide" style="background: url(pictures/codecs_compression_speed.png) center / contain no-repeat; background-color: #ffffff;">
+<a href="https://github.com/ClickHouse/ClickHouse/pull/137180" target="_blank" style="position: absolute; left: 0; top: 0; width: 100%; height: 100%;"></a>
+</section>
+<!-- pictures/codecs_compression_speed.png (1920x1080): compression ratio against compression speed (logarithmic scale), levels of LZ4 / LZ4HC, ZSTD, ZXC,
+     MinLZ and MISA77. Re-plotted from the table "AWS Graviton4" of the pull request #137004 (the latest measurement that has all five codecs;
+     the charts in #137180 and #137004 show the same points, plus the superseded variants as hollow points): one core, MB of uncompressed data
+     per second, geometric mean over samples of about 120 MiB of five tables (hits, Amazon reviews, OnTime, NOAA, Bluesky JSON), every codec
+     called through ICompressionCodec on the blocks that MergeTree wrote. Up and to the right is better.
+     What to say: MinLZ(-1), (1), (4), (5) are on the frontier of this chart (nothing compresses both better and faster), then the levels of ZSTD;
+     MISA77 and ZXC pay for their decompression speed here.
+     Generator: /home/ubuntu/rel2612/work/codecs/charts/make_charts.py (the numbers are in the script). -->
+
+<section class="slide">
+<h2>MISA77: fast decompression 🧪</h2>
+
+<p style="margin-top: -0.3em;">For data that is written once and read many times.</p>
+
+<p><code style="font-size: 12pt; line-height: 1.3;">SET <b style="color: green;">enable_misa77_codec</b> = 1;
+CREATE TABLE letters_to_santa (d Date, child String, wish String)
+ORDER BY d PARTITION BY toYear(d)
+TTL d + INTERVAL 1 YEAR RECOMPRESS CODEC(<b style="color: green;">MISA77(11)</b>);
+</code></p>
+
+<p style="margin-top: 0.3em; line-height: 1.35;">&mdash; Levels <b>1</b> to <b>6</b>: pure LZ, like LZ4. Decompression is up to 3 times
+<br/>&emsp; faster: 10 GB/sec on one core. Compression is much slower.
+<br/>&mdash; Levels <b>11</b> to <b>13</b> add entropy coding, like ZSTD.</p>
+
+<p style="margin-top: 0.3em;">Example: a full scan of hits, 10 million rows, CPU time:
+<br/><b>ZSTD(3): <span style="color: red;">4.9</span> sec.</b> &nbsp; <b>MISA77(11): <span style="color: green;">3.2</span> sec.</b> &nbsp; Same size. INSERT: 7&times; slower.</p>
+
+<!-- Demo (26.12.1.2858):
+
+SET enable_misa77_codec = 1;      -- experimental; without it: "Codec MISA77 is experimental and not meant to be used in production.
+                                  --   You can enable it with the 'enable_misa77_codec' setting."
+SET enable_minlz_codec = 1;
+CREATE TABLE letters_to_santa (d Date, child String, wish String)
+ENGINE = MergeTree ORDER BY d PARTITION BY toYear(d)
+TTL d + INTERVAL 1 YEAR RECOMPRESS CODEC(MISA77(11))
+SETTINGS default_compression_codec = 'MinLZ(4)';       -- fast to write now, fast to read later
+INSERT INTO letters_to_santa SELECT toDate('2026-12-16') - number % 1000, 'child' || toString(number),
+    ['a sled', 'a snowman kit', 'candy canes', 'a wooden train', 'ice skates', 'a puppy'][number % 6 + 1] || ' and '
+    || ['a book', 'mittens', 'a red scarf', 'gingerbread'][number % 4 + 1] FROM numbers(3000000);
+OPTIMIZE TABLE letters_to_santa FINAL;
+SELECT partition, name, rows, default_compression_codec, formatReadableSize(bytes_on_disk) FROM system.parts WHERE table = 'letters_to_santa' AND active ORDER BY partition;
+  2024   2024_2_7_2    855000   MISA77(11)   687.68 KiB      <- all its rows are older than a year: recompressed by the merge
+  2025   2025_5_9_1   1095000   MinLZ(4)       1.11 MiB
+  2026   2026_1_8_1   1050000   MinLZ(4)       1.00 MiB
+For one column: `wish String CODEC(MISA77)` -> SHOW CREATE TABLE prints CODEC(MISA77(3)): the default level is 3.
+Levels (checked): 1..6 and 11..13. MISA77(0), (7), (10), (14) -> "MISA77 codec level must be between 1 and 6 or between 11 and 13, given 7".
+system.codecs: MISA77, method byte 164 (0xa4), tier Experimental, generic compression: "LZ codec (misa77) for data that is written once and
+  read many times: slow compression, very fast decompression. Levels 1..6 are pure LZ, like LZ4 and LZ4HC; levels 11..13 add entropy coding, like ZSTD."
+
+The library: misa77, https://github.com/welcome-to-the-sunny-side/misa77 (Shreyas, MIT, version 0.9.0, 2026): "A compression library that
+ruthlessly prioritises decode throughput". Levels 1 to 5 in ClickHouse write a format defined in ClickHouse ("light2": longer matches,
+nearer sources, fixed three-byte control records), which made them 21-24% smaller and 15-41% faster to decompress than the light format of the library.
+
+Own spot check (the same as on the MinLZ slide: hits, 10M rows, every column in the same codec, Graviton4):
+codec        size, MB  (vs LZ4)   INSERT CPU, s (vs LZ4)   scan CPU, s (vs LZ4)
+LZ4           2057.1    1.00         18.2   1.00              3.81   1.00
+ZSTD(3)       1266.7    0.62         23.8   1.31              4.91   1.29
+MISA77(1)     1922.0    0.93         24.6   1.35              2.58   0.68
+MISA77(3)     1739.9    0.85         46.3   2.54              2.50   0.66
+MISA77(5)     1498.8    0.73        427.6  23.48              2.59   0.68
+MISA77(11)    1265.3    0.62        163.8   9.00              3.22   0.85
+So: MISA77(11) against ZSTD(3): the same size (1265 MB and 1267 MB), a full scan takes 3.22 s of CPU instead of 4.91 s (x1.52),
+the INSERT takes 6.9 times more CPU. MISA77(3) against LZ4: 15% smaller, the scan takes x1.52 less CPU, the INSERT x2.5 more.
+Only the four large String columns (URL, Title, Referer, SearchPhrase, 2.9 GB uncompressed), SELECT ... FORMAT Null, user CPU:
+  LZ4 1.30 s (984 MB)   ZSTD(3) 1.89 s (550 MB)   MISA77(1) 0.78 s (854 MB)   MISA77(3) 0.78 s (774 MB)   MISA77(5) 0.82 s (649 MB)   MISA77(11) 1.07 s (501 MB)
+
+From the pull request #137004 (the same method as for MinLZ; one core of Graviton4; ratio, compression MB/s, decompression MB/s):
+  LZ4 3.10 / 1107 / 3981     LZ4HC(9) 4.16 / 42.5 / 4280     ZSTD(3) 5.44 / 536 / 2266     ZSTD(12) 5.83 / 33.2 / 2542    ZSTD(22) 6.48 / 5.45 / 2221
+  MISA77(1) 3.35 / 521 / 11481   (2) 3.53 / 359 / 10653   (3) 3.66 / 186 / 11241   (4) 3.82 / 71.7 / 10317   (5) 4.13 / 15.1 / 10115   (6) 4.47 / 3.47 / 7401
+  MISA77(11) 6.07 / 40.3 / 3458  (12) 6.31 / 7.31 / 3727  (13) 6.74 / 3.12 / 3926
+  On x86-64 (Sapphire Rapids, AVX2): MISA77(1..5) 11.6-12.9 GB/s, MISA77(11) 4625 MB/s against 2578 MB/s of ZSTD(3).
+  "Levels 1 to 5 are decompressed 2.5 to 2.9 times faster than LZ4 on Graviton4 and 2.8 to 3.1 times faster on x86-64, with the data 8 to 25% smaller."
+  Compression of levels 1 to 5 is 2.1 to 73 times slower than LZ4; level 6 is 320 times slower (3.5 MB/s).
+  "MISA77(11) is decompressed 1.5 times faster than ZSTD(3) on Graviton4 and 1.8 times faster on x86-64 ... It compresses 13 times slower
+   than ZSTD(3) on Graviton4 and 8 times slower on x86-64". "Levels 11 to 13 need large blocks: on blocks of 64 KiB and less, MISA77(11) compresses worse than ZSTD(1)."
+  Weak side: columns of integers with short runs of equal values (a match cannot be nearer than 16 bytes): UserID of hits is compressed 3.3 times
+  by MISA77(3) against 5.3 times by LZ4.
+The next slide: the chart of these measurements (pictures/codecs_decompression_speed.png).
+
+-->
+
+<p style="color: gray; font-size: 14pt; margin-top: 0.3em;">Developer: Alexey Milovidov. The misa77 library: Shreyas.</p>
+</section>
+
+<section class="slide" style="background: url(pictures/codecs_decompression_speed.png) center / contain no-repeat; background-color: #ffffff;">
+<a href="https://github.com/ClickHouse/ClickHouse/pull/137004" target="_blank" style="position: absolute; left: 0; top: 0; width: 100%; height: 100%;"></a>
+</section>
+<!-- pictures/codecs_decompression_speed.png (1920x1080): compression ratio against decompression speed, the same measurement and the same codecs
+     as on the chart of the compression speed (the table "AWS Graviton4" of #137004). Up and to the right is better.
+     What to say: MISA77(1) to (5) decompress at 10-11.5 GB/s, 2.5-2.9 times faster than LZ4 with the data 8-25% smaller; MISA77(11) to (13) are
+     above every level of ZSTD in both the ratio and the speed; MinLZ(4) to (7) are between: twice the speed of ZSTD at its ratio, and much faster
+     to compress than MISA77. On x86-64 (the same pull request) the picture is the same, with MISA77(1..5) at 11.6-12.9 GB/s.
+     Generator: /home/ubuntu/rel2612/work/codecs/charts/make_charts.py. -->
 
 <section class="slide snow" style="background: url(pictures/back5.jpg); background-size: cover;">
 <h2 style="color: white; -webkit-text-stroke: 1.5px black; paint-order: stroke fill;">Data Formats 🎄</h2>
