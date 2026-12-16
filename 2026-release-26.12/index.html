@@ -3024,7 +3024,7 @@ SELECT toStartOfMinute(event_time) AS t,
 FROM system_metrics WHERE hostname = 'rudolph' GROUP BY t ORDER BY t DESC LIMIT 3;
 </code></p>
 
-<p style="margin-top: 0.3em; line-height: 1.5;">&mdash; a static binary of <b>10 MB</b>, built with <b>ninja clickhouse-metrics-agent</b>;
+<p style="margin-top: 0.3em; line-height: 1.5;">&mdash; a static binary of <b>10 MB</b>;
 <br/>&mdash; CPU, memory, disks, network, cgroups, PSI, sensors &mdash; every second;
 <br/>&mdash; HTTPS, zstd, async inserts; keeps the data if the server is away.</p>
 
