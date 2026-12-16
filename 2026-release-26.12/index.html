@@ -475,7 +475,324 @@ The feature request is #6498 by Alexey Milovidov, August 2019. #135175 Groene AI
 <h2 style="color: white; -webkit-text-stroke: 1.5px black; paint-order: stroke fill;">Query Processing ⛄</h2>
 </section>
 
-<!-- TODO: section fragment 'query' is not ready yet -->
+<section class="slide">
+<h2>Aggregate functions for geometries</h2>
+
+<p style="margin-top: -0.3em;">A Christmas tree: three triangles and a trunk, one <b>Polygon</b> per row.</p>
+
+<img class="zoomable" onclick="this.classList.toggle('zoomed')" style="float: right; width: 43%; margin: 0.8em -1.5em 0 0.5em;" src="pictures/query_geo_tree.svg" alt="Three triangles and a trunk; their union, the intersection of two of them and the convex hull"/>
+
+<p><code style="font-size: 12pt; line-height: 1.3; width: 58%;">SELECT <b style="color: green;">groupPolygonUnion</b>(shape),
+       <b style="color: green;">groupConvexHull</b>(shape)
+FROM tree;
+
+SELECT <b style="color: green;">groupPolygonIntersection</b>(shape)
+FROM tree WHERE name IN ('top', 'middle');
+</code></p>
+
+<p style="margin-top: 0.2em; line-height: 1.3;"><span style="color: #2e7d32;">&#9632;</span> the union: one outline;
+<br/><span style="color: #c62828;">&#9632;</span> the convex hull: the wrapping paper 🎁
+<br/><span style="color: #fbc02d;">&#9632;</span> the intersection: the common part.</p>
+
+<p style="margin-top: -0.1em;">Also as <b>ST_Union</b>, <b>ST_ConvexHull</b>, <b>ST_Intersection</b>.</p>
+
+<!-- Demo (26.12.1.2858, port 9412, database `query`):
+
+CREATE TABLE tree (name String, shape Polygon) ENGINE = MergeTree ORDER BY name;
+INSERT INTO tree VALUES
+ ('top',    [[(0,10),(2,6),(-2,6),(0,10)]]),
+ ('middle', [[(0,8),(3,3),(-3,3),(0,8)]]),
+ ('bottom', [[(0,6),(4,0),(-4,0),(0,6)]]),
+ ('trunk',  [[(-0.5,0),(0.5,0),(0.5,-1.5),(-0.5,-1.5),(-0.5,0)]]);
+
+SELECT groupPolygonUnion(shape) FROM tree;
+  -- [[[(0.5,0),(0.5,-1.5),(-0.5,-1.5),(-0.5,0),(-4,0),(-2,3),(-3,3),(-1.2000000000000002,6),(-2,6),(0,10),(2,6),(1.2,6),(3,3),(2,3),(4,0),(0.5,0)]]]   (MultiPolygon: one polygon, 16 points)
+SELECT groupConvexHull(shape) FROM tree;
+  -- [(-4,0),(-2,6),(0,10),(2,6),(4,0),(0.5,-1.5),(-0.5,-1.5),(-4,0)]   (Ring)
+SELECT groupPolygonIntersection(shape) FROM tree WHERE name IN ('top', 'middle');
+  -- [[[(1.2,6),(-1.2000000000000002,6),(0,8),(1.2,6)]]]   (MultiPolygon)
+SELECT groupPolygonIntersection(shape) FROM tree;                   -- []  (nothing is common to all four)
+SELECT name, groupConvexHull(shape) FROM tree GROUP BY name;        -- works with GROUP BY, -State / -Merge
+SELECT polygonAreaCartesian(groupPolygonUnion(shape)), sum(polygonAreaCartesian(shape)) FROM tree;   -- 40.1   48.5
+
+Types: groupPolygonUnion and groupPolygonIntersection accept Ring, Polygon, MultiPolygon and return MultiPolygon
+("Unsupported geometry type for groupPolygonUnion: Point. Expected Ring, Polygon, or MultiPolygon" otherwise; the Geometry variant type is not accepted either).
+groupConvexHull accepts every geo type (Point, LineString, MultiLineString, Ring, Polygon, MultiPolygon, Geometry) and returns a Ring:
+SELECT groupConvexHull(p) FROM (SELECT arrayJoin([(0.,0.),(4.,0.),(4.,3.),(0.,3.),(2.,1.),(1.,2.)])::Point AS p);   -- [(0,0),(0,3),(4,3),(4,0),(0,0)]
+SELECT groupConvexHull(readWKT(w)) FROM (SELECT arrayJoin(['POINT (1 1)', 'LINESTRING (0 0, 5 0)', 'POLYGON ((2 2, 2 4, 4 4, 2 2))']) AS w);   -- [(0,0),(2,4),(4,4),(5,0),(0,0)]
+Aliases (system.functions): ST_Union -> groupPolygonUnion, ST_Intersection -> groupPolygonIntersection, ST_ConvexHull -> groupConvexHull.
+The scalar counterparts existed before: polygonsUnionCartesian, polygonsIntersectionCartesian, polygonConvexHullCartesian (Boost.Geometry in both cases).
+NULLs are skipped; an empty group gives an empty MultiPolygon / Ring.
+
+The picture (pictures/query_geo_tree.svg) is drawn by ClickHouse itself with the SVG function — left: the four rows, right: the three aggregates:
+SELECT concat('<svg xmlns="http://www.w3.org/2000/svg" viewBox="-4.6 -10.6 19.2 12.7" width="768" height="508"><g transform="scale(1,-1)" stroke-linejoin="round">',
+    (SELECT arrayStringConcat(groupArray(SVG(shape, concat('fill: ', c, '; fill-opacity: 0.55; stroke: ', c, '; stroke-width: 0.09'))))
+     FROM (SELECT shape, ['top', 'middle', 'bottom', 'trunk'] AS names, ['#66bb6a', '#43a047', '#2e7d32', '#795548'][indexOf(names, name)] AS c FROM tree ORDER BY indexOf(names, name) DESC)),
+    '<g transform="translate(10,0)">',
+    (SELECT SVG(groupPolygonUnion(shape), 'fill: #2e7d32') FROM tree),
+    (SELECT SVG(groupPolygonIntersection(shape), 'fill: #fbc02d') FROM tree WHERE name IN ('top', 'middle')),
+    (SELECT SVG(groupConvexHull(shape), 'fill: none; stroke: #c62828; stroke-width: 0.12; stroke-dasharray: 0.35 0.25') FROM tree),
+    '</g></g></svg>') FORMAT TSVRaw
+(the script: /home/ubuntu/rel2612/work/query/tree_svg.sql)
+
+From the PR (#97173): convex hulls of the NOAA weather stations per country (129,657 points, 219 hulls) in 91 ms on a MacBook.
+
+-->
+
+<p style="color: gray; font-size: 14pt; margin-top: 0.3em;">Developers: Mahasvan Mohan, Sharon Joe.</p>
+</section>
+
+<section class="slide">
+<h2 style="font-size: 30pt;">Easy merging of aggregate function states</h2>
+
+<p style="margin-top: -0.3em;">Letters to Santa, pre-aggregated by a materialized view <b>letters_daily</b>:</p>
+
+<p style="margin-top: -0.5em;"><code style="font-size: 11.5pt; line-height: 1.3;">SELECT day, country, countState() AS letters, uniqState(child) AS children,
+       quantilesState(0.5, 0.9)(wishes) AS wishes FROM letters GROUP BY ALL
+</code></p>
+
+<p style="margin-top: 0.3em;">Before: repeat every function and its parameters, with <b>-Merge</b>.</p>
+
+<p style="margin-top: -0.5em;"><code style="font-size: 11.5pt; line-height: 1.3;">SELECT country, countMerge(letters), uniqMerge(children),
+       quantilesMerge(0.5, 0.9)(wishes) FROM letters_daily GROUP BY country;
+</code></p>
+
+<p style="margin-top: 0.3em;">26.12: a function merges its own states, and <b>merge</b> merges any state.</p>
+
+<p style="margin-top: -0.5em;"><code style="font-size: 11.5pt; line-height: 1.3;">SELECT country, <b style="color: green;">count</b>(letters), <b style="color: green;">uniq</b>(children), <b style="color: green;">quantiles(0.5, 0.9)</b>(wishes) ...
+SELECT country, <b style="color: green;">merge</b>(letters), <b style="color: green;">merge</b>(children), <b style="color: green;">merge</b>(wishes) ...
+</code></p>
+
+<p style="margin-top: 0.3em; font-size: 16pt; line-height: 1.4;">Incompatible: <b>count(state)</b> counted rows, now it merges the counts.
+<br/>The old way: <b>implicit_merge_of_aggregate_function_states = 0</b>.</p>
+
+<!-- Demo (26.12.1.2858 on port 9412 against 26.11.1.2934 on port 9512, database `query`):
+
+CREATE TABLE letters (day Date, country LowCardinality(String), child UInt32, wishes UInt8) ENGINE = MergeTree ORDER BY day;
+CREATE MATERIALIZED VIEW letters_daily ENGINE = AggregatingMergeTree ORDER BY (day, country) AS
+SELECT day, country, countState() AS letters, uniqState(child) AS children, quantilesState(0.5, 0.9)(wishes) AS wishes
+FROM letters GROUP BY day, country;
+INSERT INTO letters SELECT toDate('2026-12-01') + number % 16, ['Finland','Norway','Canada','Japan','Brazil'][cityHash64(number) % 5 + 1],
+    cityHash64(number, 1) % 200000, 1 + cityHash64(number, 2) % 7 FROM numbers(1000000);
+INSERT INTO letters SELECT ... FROM numbers(1000000, 1000000);     -- the same expression: two inserts, 160 rows of states in letters_daily
+(The slide writes the view's query with GROUP BY ALL to save a line; it is the same grouping: checked, 80 groups = 16 days x 5 countries.)
+
+SELECT country, countMerge(letters), uniqMerge(children), quantilesMerge(0.5, 0.9)(wishes) FROM letters_daily GROUP BY country ORDER BY country;   -- both versions
+SELECT country, count(letters), uniq(children), quantiles(0.5, 0.9)(wishes) FROM letters_daily GROUP BY country ORDER BY country;                 -- 26.12
+SELECT country, merge(letters), merge(children), merge(wishes) FROM letters_daily GROUP BY country ORDER BY country;                               -- 26.12
+  All three return the same on 26.12:
+   ┌─country─┬─count(letters)─┬─uniq(children)─┬─quantiles(0.5, 0.9)(wishes)─┐
+1. │ Brazil  │         400066 │         172815 │ [4,7]                       │
+2. │ Canada  │         400173 │         173107 │ [4,7]                       │
+3. │ Finland │         399362 │         172591 │ [4,7]                       │
+4. │ Japan   │         400410 │         172965 │ [4,7]                       │
+5. │ Norway  │         399989 │         172470 │ [4,7]                       │
+   └─────────┴────────────────┴────────────────┴─────────────────────────────┘
+  On 26.11 the second one fails: "Illegal type AggregateFunction(quantiles(0.5, 0.9), UInt8) of argument for aggregate function quantiles" (ILLEGAL_TYPE_OF_ARGUMENT),
+  and the third: "Function with name `merge` does not exist".
+
+The incompatible part — the functions that accept a value of any type used to take a state as an ordinary value:
+SELECT count(letters), uniq(children), toTypeName(any(letters)) FROM letters_daily;
+  26.11:  160   160   AggregateFunction(count)        (the number of rows, the number of distinct states)
+  26.12:  2000000   199892   AggregateFunction(count)
+  26.12 with SETTINGS implicit_merge_of_aggregate_function_states = 0, or with compatibility = '26.11':  160   160
+The setting: implicit_merge_of_aggregate_function_states, default 1, tier Production (system.settings).
+
+Details checked on 26.12:
+EXPLAIN QUERY TREE SELECT count(letters) FROM letters_daily   ->  FUNCTION ... function_name: countMerge   (the analyzer rewrites it; the column is still named count(letters))
+SELECT countIf(letters, country = 'Finland'), mergeIf(children, country = 'Finland'), toTypeName(mergeState(wishes)) FROM letters_daily;
+  -- 399362   172591   AggregateFunction(quantiles(0.5, 0.9), UInt8)        (works under combinators)
+SELECT day, uniq(children) OVER (ORDER BY day) FROM (SELECT day, uniqState(children) AS children FROM letters_daily GROUP BY day);   -- running unique children: 92865, 142982, 169250, ...
+A state of ANOTHER function is not merged: sum(letters) -> "Illegal type AggregateFunction(count) of argument for aggregate function sum";
+count(children) (a uniq state) still counts rows: 160.
+Not applied to: arrayReduce / initializeAggregation (the name is a string), the queries of projections, the names of data types.
+The same on real data: CREATE TABLE users_daily ENGINE = AggregatingMergeTree ORDER BY EventDate AS SELECT EventDate, uniqExactState(UserID) AS users FROM hits GROUP BY EventDate;
+SELECT uniqExact(users) FROM users_daily;   -- 17630976
+The issue behind it: #92476 "Why -Merge is an aggregate function combinator?" (2025-12-18). In the changelog this is under "Backward Incompatible Change".
+
+-->
+
+<p style="color: gray; font-size: 14pt; margin-top: 0.3em;">Developer: Alexey Milovidov.</p>
+</section>
+
+<section class="slide">
+<h2 style="font-size: 30pt;">Intersection of aggregate function states</h2>
+
+<p style="margin-top: -0.3em;">How many users came both on the first and on the last day?</p>
+
+<p style="margin-top: -0.5em;"><code style="font-size: 11.5pt; line-height: 1.3;">SELECT finalizeAggregation(<b style="color: green;">intersectAggregations</b>(
+    uniqExactStateIf(UserID, EventDate = '2013-07-02'),
+    uniqExactStateIf(UserID, EventDate = '2013-07-31')))
+FROM hits;   <span style="color: gray;">-- 6842</span>
+</code></p>
+
+<p style="margin-top: 0.3em;">It needs only the states &mdash; retention from an AggregatingMergeTree:</p>
+
+<p style="margin-top: -0.5em;"><code style="font-size: 11.5pt; line-height: 1.3;">WITH (SELECT users FROM users_daily WHERE EventDate = '2013-07-02') AS first
+SELECT EventDate, finalizeAggregation(<b style="color: green;">intersectAggregations</b>(users, first))
+FROM users_daily ORDER BY EventDate;
+</code></p>
+
+<p style="margin-top: 0.2em; line-height: 1.3;">&mdash; exact for <b>uniqExact</b>, <b>groupUniqArray</b>, <b>groupBitmap</b>;
+<br/>&mdash; approximate for <b>uniq</b> and <b>uniqTheta</b>;
+<br/>&mdash; a generalization of <b>bitmapAnd</b> and <b>uniqThetaIntersect</b>.</p>
+
+<!-- Demo (26.12.1.2858, port 9412, ClickBench hits):
+
+SELECT uniqExactIf(UserID, EventDate = '2013-07-02') AS first_day, uniqExactIf(UserID, EventDate = '2013-07-31') AS last_day,
+  finalizeAggregation(intersectAggregations(
+    uniqExactStateIf(UserID, EventDate = '2013-07-02'),
+    uniqExactStateIf(UserID, EventDate = '2013-07-31'))) AS both
+FROM hits;
+  -- 841790   394434   6842      0.064 sec.   (the dataset covers 2013-07-02 .. 2013-07-31)
+The classic way gives the same in 0.254 sec:
+SELECT count() FROM (SELECT UserID FROM hits GROUP BY UserID HAVING countIf(EventDate = '2013-07-02') > 0 AND countIf(EventDate = '2013-07-31') > 0);   -- 6842
+
+Other functions on the same question:
+SELECT finalizeAggregation(intersectAggregations(uniqStateIf(UserID, EventDate = '2013-07-02'), uniqStateIf(UserID, EventDate = '2013-07-31'))),             -- 7343 (approximate)
+       finalizeAggregation(intersectAggregations(uniqThetaStateIf(UserID, EventDate = '2013-07-02'), uniqThetaStateIf(UserID, EventDate = '2013-07-31'))),   -- 7175 (approximate)
+       length(finalizeAggregation(intersectAggregations(groupUniqArrayStateIf(UserID, EventDate = '2013-07-02'), groupUniqArrayStateIf(UserID, EventDate = '2013-07-31'))))   -- 6842
+FROM hits;
+Strings work as well — search phrases used in both search engines:
+SELECT finalizeAggregation(intersectAggregations(uniqExactStateIf(SearchPhrase, SearchEngineID = 2), uniqExactStateIf(SearchPhrase, SearchEngineID = 3))) FROM hits WHERE SearchPhrase != '';   -- 148790, 0.34 sec.
+Several states: SELECT finalizeAggregation(intersectAggregations(groupUniqArrayState(number), groupUniqArrayState(number + 5), groupUniqArrayState(number + 7))) FROM numbers(10);   -- [7,9,8]
+The result is a state: toTypeName(intersectAggregations(uniqExactState(x), uniqExactStateIf(x, cond))) = AggregateFunction(uniqExact, UInt64).
+Not supported: uniqCombined, uniqHLL12 ("aggregate function uniqCombined does not support the intersection of states" — a HyperLogLog sketch cannot tell
+which values it contains), uniqUpTo, groupUniqArray with max_size.
+For `uniq` the hashes are intersected, so the estimate is unreliable when the intersection is small relative to the inputs (system.functions description).
+
+Retention from pre-aggregated states (no raw data is read):
+CREATE TABLE users_daily ENGINE = AggregatingMergeTree ORDER BY EventDate AS SELECT EventDate, uniqExactState(UserID) AS users FROM hits GROUP BY EventDate;   -- 30 rows, 159 MiB
+WITH (SELECT users FROM users_daily WHERE EventDate = '2013-07-02') AS first
+SELECT EventDate, finalizeAggregation(users) AS total, finalizeAggregation(intersectAggregations(users, first)) AS returned
+FROM users_daily FINAL ORDER BY EventDate LIMIT 8;      -- 0.155 sec.
+  2013-07-02   841790   841790
+  2013-07-03  1795997    52625
+  2013-07-05   808488    11724
+  2013-07-06  1136041    14142
+  2013-07-07   153761     1605
+  2013-07-08   303237     3108
+  2013-07-09  1679702    34995
+  2013-07-10  1051295    74320
+The query exactly as on the slide (without FINAL and the `total` column) returns the same `returned` numbers: 841790, 52625, 11724, 14142, 1605, ...
+(the table has one part here; with several parts use FINAL, or GROUP BY EventDate with uniqExactState(users) — the implicit merge of the previous slide.)
+Timing of this query was 0.2-0.5 sec on the loaded test machine.
+
+-->
+
+<p style="color: gray; font-size: 14pt; margin-top: 0.3em;">Developer: Alexey Milovidov.</p>
+</section>
+
+<section class="slide">
+<h2>SQL SECURITY for dictionaries</h2>
+
+<p style="margin-top: -0.3em;">A dictionary over a table of the same server logged in as <b>default</b>
+<br/>with an empty password. Now it can have a definer, like a view:</p>
+
+<p style="margin-top: -0.5em;"><code style="font-size: 12pt; line-height: 1.3;">CREATE DICTIONARY workshop.list (child String, verdict String) PRIMARY KEY child
+SOURCE(CLICKHOUSE(TABLE 'naughty_or_nice' DB 'workshop'))
+LAYOUT(COMPLEX_KEY_HASHED()) LIFETIME(60)
+<b style="color: green;">DEFINER = santa SQL SECURITY DEFINER</b>;
+</code></p>
+
+<p style="margin-top: 0.3em;">The table is read with the privileges of <b>santa</b>; nobody authenticates.</p>
+
+<p style="margin-top: -0.3em;">Make the creator the definer of every new dictionary:</p>
+
+<p style="margin-top: -0.5em;"><code style="font-size: 12pt; line-height: 1.3;"><span style="color: gray;">$ cat config.d/dictionaries.yaml</span>
+
+access_control_improvements:
+    <b style="color: green;">dictionaries_without_credentials_use_sql_security</b>: true
+</code></p>
+
+<!-- Demo (my own 26.12.1.2858 server where the `default` user has a password — as in ClickHouse Cloud or any secured installation):
+
+CREATE USER santa IDENTIFIED BY '...'; CREATE USER elf IDENTIFIED BY '...';
+CREATE DATABASE workshop;
+CREATE TABLE workshop.naughty_or_nice (child String, verdict Enum('naughty', 'nice')) ENGINE = MergeTree ORDER BY child;
+INSERT INTO workshop.naughty_or_nice VALUES ('Kevin', 'naughty'), ('Cindy Lou', 'nice'), ('Ralphie', 'nice'), ('Buddy', 'nice');
+GRANT SELECT ON workshop.naughty_or_nice TO santa;
+GRANT CREATE DICTIONARY, DROP DICTIONARY, dictGet ON workshop.* TO santa, elf;
+
+1. As santa, without the clause (the behaviour of every previous version):
+   CREATE DICTIONARY workshop.list_old (child String, verdict String) PRIMARY KEY child SOURCE(CLICKHOUSE(TABLE 'naughty_or_nice' DB 'workshop')) LAYOUT(COMPLEX_KEY_HASHED()) LIFETIME(60);
+   SELECT dictGet('workshop.list_old', 'verdict', 'Kevin');
+   -- Code: 516. default: Authentication failed: password is incorrect, or there is no user with such name (AUTHENTICATION_FAILED)
+   (and where `default` has no password, the dictionary reads with the privileges of `default`, whoever created it)
+2. As santa, with the clause:
+   CREATE DICTIONARY workshop.list (...) ... DEFINER = santa SQL SECURITY DEFINER;
+   SELECT dictGet('workshop.list', 'verdict', 'Kevin');      -- naughty   (also for elf, who has dictGet but no SELECT on the table)
+   SHOW CREATE DICTIONARY workshop.list   ->  ... LAYOUT(COMPLEX_KEY_HASHED()) DEFINER = santa SQL SECURITY DEFINER;   system.tables.definer = 'santa'
+3. As elf: DEFINER = santa  ->  "Not enough privileges. To execute this query, it's necessary to have the grant SET DEFINER ON santa" (ACCESS_DENIED)
+   DEFINER = CURRENT_USER   ->  created, but loading fails: "necessary to have the grant SELECT ON workshop.naughty_or_nice" (no privilege escalation)
+   SQL SECURITY NONE        ->  "necessary to have the grant ALLOW SQL SECURITY NONE ON *.*"; as `default` it works: the source runs without a user.
+4. SQL SECURITY INVOKER  ->  "SQL SECURITY INVOKER can't be specified for a dictionary: its data is loaded once for all users" (BAD_ARGUMENTS)
+   A source with USER / PASSWORD plus the clause  ->  "SQL SECURITY can be specified only for a dictionary with the ClickHouse source without `user` and `password`"
+5. ALTER USER santa IDENTIFIED BY 'new'; SYSTEM RELOAD DICTIONARY workshop.list;   -- still loads: no authentication is involved
+   DROP USER santa   ->  "User `santa` is used as a definer of ['workshop.list_new (...)','workshop.list (...)']" (HAVE_DEPENDENT_OBJECTS)
+6. With config.d/dictionaries.yaml as on the slide (server restart): the same CREATE DICTIONARY without the clause, as santa:
+   SELECT dictGet('workshop.list_new', 'verdict', 'Kevin');   -- naughty
+   SHOW CREATE DICTIONARY workshop.list_new  ->  ... DEFINER = santa SQL SECURITY DEFINER      (the clause is written into the definition)
+   The dictionary created BEFORE the setting was enabled (list_old) still fails with AUTHENTICATION_FAILED: recreate it.
+   The setting is off by default; a dictionary from a configuration file then reads without a user, like SQL SECURITY NONE (from the PR, not tested).
+On 26.11.1.2934 the clause is a syntax error: "failed at position 116 (DEFINER) ... Expected one of: RANGE, SETTINGS, COMMENT".
+The clause is changed with CREATE OR REPLACE DICTIONARY; ALTER ... MODIFY SQL SECURITY is not supported for dictionaries (from the PR).
+An earlier PR with the same syntax, #114749 (Groene AI), was closed in favour of this one; the issue: #85293.
+
+-->
+
+<p style="color: gray; font-size: 14pt; margin-top: 0.3em;">Developer: Alexey Milovidov.</p>
+</section>
+
+<section class="slide">
+<h2>LIMIT BY can spill to disk</h2>
+
+<p style="margin-top: -0.3em;"><b>LIMIT BY</b> keeps a counter for every key in memory.
+<br/>The first three pages of each of 17.6 million users:</p>
+
+<p style="margin-top: -0.5em;"><code style="font-size: 14pt; line-height: 1.3;">SELECT UserID, URL FROM hits LIMIT 3 BY UserID
+SETTINGS max_memory_usage = '1G';
+</code></p>
+
+<p style="margin-top: 0.3em;"><b>26.11: <span style="color: red;">MEMORY_LIMIT_EXCEEDED</span>.</b> &nbsp; <b>26.12: <span style="color: green;">14</span> sec, <span style="color: green;">0.4</span> GB.</b>
+<br/>Without the limit, in memory: 6 sec, 1.7 GB.</p>
+
+<p style="margin-top: 0.3em; line-height: 1.35;">&mdash; starts at half of the available memory:
+<br/>&emsp; <b>max_bytes_ratio_before_external_limit_by</b> = 0.5;
+<br/>&mdash; with <b>ORDER BY</b>: the same rows, in the same order;
+<br/>&mdash; like GROUP BY, ORDER BY, JOIN, and DISTINCT since 26.9.</p>
+
+<!-- Demo (ClickBench hits, 100M rows; 26.11.1.2934 on port 9512 against 26.12.1.2858 on port 9412, both pinned to the same 32 cores;
+     the machine is shared and was busy: re-test the times on a quiet one):
+
+SELECT UserID, URL FROM hits LIMIT 3 BY UserID FORMAT Null SETTINGS max_memory_usage = '1G';
+  26.11: Code: 241. Query memory limit exceeded: would use 1.62 GiB (attempt to allocate chunk of 1020.39 MiB), maximum: 953.67 MiB. (MEMORY_LIMIT_EXCEEDED), after about 5 sec.
+  26.12: 13.8 .. 17.8 sec in five runs (the slide takes the minimum, 14 sec), peak memory 377 .. 426 MiB.
+         ProfileEvents: ExternalLimitByWritePart 15, ExternalLimitByMerge 1, ExternalLimitByUncompressedBytes 3.16 GB, ExternalLimitByCompressedBytes 1.35 GB.
+  Without the memory limit both versions keep everything in memory (four interleaved runs): 26.11: 5.8 .. 6.6 sec, 1.7 GiB;  26.12: 6.0 .. 7.2 sec, 1.7 GiB
+  (35,608,768 rows in the result). The load average of the machine was about 130 on 96 cores during these runs.
+EXPLAIN PIPELINE on 26.12 shows ExternalLimitByTransform in place of LimitByTransform (26.11).
+
+A heavier one, one row per WatchID (nearly 100M keys): SELECT count() FROM (SELECT WatchID, URL FROM hits LIMIT 1 BY WatchID) SETTINGS max_memory_usage = '2G';
+  in memory (no limit): 26.11: 14.6 sec, 6.50 GiB;  26.12: 13.5 sec, 6.50 GiB.
+  with the 2G limit:    26.11: MEMORY_LIMIT_EXCEEDED ("would use 3.25 GiB ... maximum: 1.86 GiB");  26.12: 26.8 sec, 709 MiB.
+
+ORDER BY is preserved across the spill — the same rows in the same order:
+SELECT count(), cityHash64(groupArray(h)) FROM (SELECT cityHash64(UserID, EventTime, WatchID) AS h FROM
+    (SELECT UserID, EventTime, WatchID FROM hits ORDER BY EventTime, WatchID LIMIT 1 BY UserID));
+  in memory (max_bytes_ratio_before_external_limit_by = 0):      17630976   6777762813584697471    12.4 sec, 2.99 GiB
+  spilling (max_bytes_before_external_limit_by = 300000000):     17630976   6777762813584697471    16.7 sec, 1.93 GiB (ExternalLimitByWritePart 45)
+
+Settings (system.settings, tier Production): max_bytes_before_external_limit_by = 0 (no absolute threshold),
+max_bytes_ratio_before_external_limit_by = 0.5 — "Fraction of the memory available under the query's max_memory_usage and the server or user memory limits";
+"Without an applicable query, server or user memory limit, the ratio has no effect". Also new: max_external_merge_fan_in = 64 (external sort, DISTINCT, LIMIT BY).
+Only the hash-based LIMIT BY spills (not the one over input sorted by its keys, not a negative limit or offset). Once it spills, the rest of the input has to be read.
+History: external DISTINCT appeared in 26.9 (#116569, the same author); LIMIT BY reuses its machinery (#128513), follow-up fix #139123.
+
+-->
+
+<p style="color: gray; font-size: 14pt; margin-top: 0.3em;">Developer: Nihal Z. Miaji.</p>
+</section>
 
 <section class="slide snow" style="background: url(pictures/back7.jpg); background-size: cover;">
 <h2 style="color: black; -webkit-text-stroke: 1.5px white; paint-order: stroke fill;">Performance Improvements 🛷</h2>
