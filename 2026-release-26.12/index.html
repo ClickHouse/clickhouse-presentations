@@ -145,6 +145,50 @@ Reproducible builds
 Smaller build size
 
 -->
+<!-- Notes on this draft (2026-12-16) — delete when read.
+
+Slides that are not in the list above (extras, and the pictures that the list asked for; cut freely):
+  Data types and codecs: "What needs 512 bits?" (the use cases); "Adaptive codecs on TPC-H" (the chart); "Wallaby vs. ALP, PCO and T64" (the table);
+    the two charts for MinLZ and MISA77.
+  Data formats: SQL Server and Oracle are one slide each. The Chart format is four slides: the idea, a terminal, SVG, the Web UI.
+  Performance: the versions benchmark screenshot after "Faster JOINs".
+  Bonus: "New in PromQL" after "PromQL completeness"; two terminal videos (the AI agent, the autocomplete); "Where did 166 MB go?";
+    "29 third-party libraries removed" (not in the list at all: a theme that shows up across the changelog).
+
+Not presented — Keyed recursive CTE: #107070 was merged on Dec 8 and reverted on Dec 9 (#139084); `USING KEY` is a syntax error in 26.12.1.2858 and in master.
+  The re-land requested on Dec 16 has no pull request yet (checked on Dec 16, 05:13 UTC). A slide draft (shortest sleigh routes; never executed with USING KEY)
+  is kept on the test machine: /home/ubuntu/rel2612/slides/query_keyed_cte_draft.html — it goes after "Intersection of aggregate function states".
+
+Titles that differ from the items: "Faster GROUP BY in order" is the item "Faster read-in-order" (the effect is in the aggregation in order;
+  ORDER BY and DISTINCT in order gained 0-10% on hits). "The changelog is now a table" is system.changelog; "CSS selectors for HTML" is the HTML extraction.
+
+Christmas: the garland, the emoji in the corner of text slides and the snow (class "snow" on photo slides) are one CSS block in <style>, "Christmas decorations";
+  delete the block to get the usual look. The examples use gifts, reindeer and letters to Santa; the benchmarks are on hits and TPC-H.
+
+Photos: back1..back10.jpg and wing.jpg are placeholders copied from 26.11 — replace. back1 is the cover, back2 the stats, back3..back9 the seven sections
+  in order, back10 Q&A. The colors of the section titles (black or white with a stroke) were chosen for the placeholders. openhouse_tour.jpg is unused.
+
+Could not be run on the test machine (the Demo comments say so): the BigQuery Storage Read API (no GCP account: the mocks of the PR only, the rows/sec are from the PR);
+  native GCS against the real service (the fake-gcs-server emulator only); clickhouse.exe (an aarch64 Linux host); the AI agent with a hosted provider
+  (the video uses a local 7B model — re-record with a frontier model if wanted); the hashes of the reproducible build (from the PR).
+Timings: the machine was shared and busy (load average 50-130). Every number is the minimum of several interleaved pinned runs, but re-test the ones you quote:
+  the LIMIT BY spill (14 sec), TPC-H with adaptive codecs (3.7 -> 2.7 sec), the hash join before spilling (8.8 -> 1.8 sec), gzip (34.2 -> 3.7 sec),
+  the S3 listing (31.2 -> 4.6 sec; the PR has 38 -> 3.6 sec).
+
+Credits to check (earlier attempts credited first): Arthur Passos on ATTACH PARTITION (#39507, merged in 24.1 and reverted); Kirill Ershov on HTML extraction
+  (#38000, an unmerged prototype with the same function names — the weakest case); Remo Geissbühler on PCAP (#109361); Stepan Balayan on Pulsar (#64184);
+  Yarik Briukhovetskyi on namespaces (#93194); Tanner Bruce on native GCS (#105505, named in the changelog); Konstantin Vedernikov on the S3 listing (#66504, closed);
+  iyubondyrev on the autocomplete (#69641). Also: Lyman + Alexey Milovidov on the 512-bit types; Sharon Joe as the co-author of the geo aggregates;
+  "Shreyas" for the misa77 library; kavladst (parallel gzip, #36933) is a handle, no readable name found.
+Where the binary differs from the changelog: the setting of the PUT auto-create is tier Production (the changelog lists it as experimental — no 🧪 on the slide);
+  allow_insert_into_iceberg is Beta; CFI is not enabled in the official builds (#133736 is open); the Windows binary is published for master only;
+  system.changelog in the 26.12.1 build has the releases 26.1 .. 26.11.
+
+Other notable changes of 26.12 that are not in the list: the Kafka engine without librdkafka; the default Docker image built FROM scratch, listening on loopback
+  unless a password is set; DataLakeCatalog (Iceberg REST, Unity, Glue) is GA — one line on the namespaces slide; packed storage by default for small parts in
+  object storage; INTO OUTFILE over HTTP; fullMatch; s3_request_payer; delay_merges_after_startup_seconds; affected_rows in system.mutations;
+  native histograms in TimeSeries; memory reservations in workload scheduling are beta; lightweight updates are Beta again.
+-->
 
 <section class="slide snow" style="background: url(pictures/back3.jpg); background-size: cover;">
 <h2 style="color: black; -webkit-text-stroke: 1.5px white; paint-order: stroke fill;">Small And Nice Features 🍬</h2>
@@ -2081,7 +2125,188 @@ Other entries of the group: Iceberg in-order reads of 100+ files (#133628, up to
 <p style="color: gray; font-size: 14pt; margin-top: 0.3em;">Developers: Raúl Marín, Groene AI.</p>
 </section>
 
-<!-- TODO: section fragment 'perfio' is not ready yet -->
+<section class="slide">
+<h2>Parallel compression for gzip</h2>
+
+<p style="margin-top: -0.3em;">Output in <b>.gz</b> is now compressed on all CPU cores:</p>
+
+<p><code style="font-size: 13pt; line-height: 1.3;">SELECT * FROM hits WHERE EventDate = '2013-07-03'
+INTO OUTFILE 'hits.tsv.gz';
+</code></p>
+
+<p style="margin-top: 0.3em;">Example: 10 million rows, 7.2 GB of TSV, a machine with 96 cores:
+<br/><b>26.11: <span style="color: red;">34.2</span> sec.</b> &nbsp; <b>26.12: <span style="color: green;">3.7</span> sec.</b></p>
+
+<p style="margin-top: -0.3em; line-height: 1.4;">&mdash; still one standard gzip stream: <b>zcat</b>, <b>pigz</b>, browsers read it;
+<br/>&mdash; <b>INTO OUTFILE</b>, <b>file</b>, <b>url</b>, <b>s3</b>, and HTTP responses;
+<br/>&mdash; <b style="color: green;">max_generic_compression_threads</b> = <b>auto</b> by default.</p>
+
+<p style="margin-top: -0.3em;">A student's pull request from May 2022, merged in November 2026 🎁</p>
+
+<!-- Demo:
+
+SELECT * FROM hits WHERE EventDate = '2013-07-03' INTO OUTFILE 'hits.tsv.gz';   -- 9 829 176 rows, 7 220 101 322 bytes of TSV
+
+clickhouse-local over the ClickBench hits table (100M rows, one part), the output on tmpfs, query time (--time), minimum of 3-5 runs.
+The machine (96 cores, AArch64) is shared and busy (load average 50-80) — re-test on a quiet one.
+Not pinned (the numbers on the slide):
+  26.11.1.2934:                                            34.2 s   (34.2, 34.5, 34.7)        1 498 613 138 bytes
+  26.12.1.2858:                                             3.7 s   (3.7, 3.8, 4.0, 4.0, 4.2)  1 538 957 063 bytes  (+2.7%)
+  26.12 INTO OUTFILE 'hits.tsv' (no compression):           2.9 s   (the export is no longer limited by gzip)
+  26.12 INTO OUTFILE 'hits.tsv.zst' (zstd is not parallel): 22.6 s                              1 246 721 356 bytes
+Pinned to 16 cores (taskset -c 48-63), interleaved:
+  26.11: 35.5 s (35.5, 37.5, 43.6)    26.12: 9.1 s (9.1, 9.1, 11.2)    26.12 with max_generic_compression_threads = 1: 35.0 s
+  For comparison on the same 16 cores: gzip -3: 80.6 s;  pigz -3 -p 16: 27.5 s.
+With LEVEL 9 (1.13M rows, 1.07 GB of TSV, 16 cores):  ... INTO OUTFILE 'x.tsv.gz' COMPRESSION 'gzip' LEVEL 9
+  26.11: 18.2 s     26.12: 2.0 s     (26.12 on one thread: 12.0 s)
+The same through the server (32 cores, shared with other tests), 1.13M rows, 1.07 GB of TSV:
+  INSERT INTO FUNCTION file('x.tsv.gz') SELECT * FROM hits WHERE EventDate = '2013-07-07'
+      26.11: 5.6 s     26.12: 1.7 s
+  curl -H 'Accept-Encoding: gzip' 'http://127.0.0.1:8123/?enable_http_compression=1' -d "SELECT * FROM hits WHERE EventDate = '2013-07-07' FORMAT TSV" -o /dev/null
+      26.11: 5.4 s, 226 MB     26.12: 1.0 s, 236 MB     (without compression: 0.33 s)
+
+The output is ONE gzip member (the pigz scheme: independent blocks of 256 KiB are deflated in parallel on the IO thread pool and
+written as one stream). Checked on a 333 MB export: `gzip -t` OK; Python zlib: members: 1; `zcat | md5sum` = `pigz -dc | md5sum`.
+The parallel output is 2-4% larger than the serial one (a block does not see the history of the previous one).
+With max_generic_compression_threads = 1 the file is byte-identical to the one of 26.11 (cmp on the same ordered input).
+
+SELECT name, value, default, type FROM system.settings WHERE name = 'max_generic_compression_threads';
+  -- max_generic_compression_threads   auto(96)   auto(96)   MaxThreads        (the setting does not exist in 26.11)
+`auto` is the number of CPU cores of the machine (96 here even under taskset to 16 cores), independent of max_threads.
+For INTO OUTFILE it is the client that compresses (clickhouse-client, clickhouse-local). For HTTP responses the setting must come
+from the URL or the profile, not from a SETTINGS clause. gzip levels above 9 are compressed on one thread.
+compatibility <= '26.11' restores 1. Each stream buffers up to min(threads, 256) blocks of 256 KiB (64 MiB at most).
+
+History: #36933 "Add parallel gz deflating buffer" was opened by kavladst on 2022-05-05 ("The work originates from the coursework in
+#29601", the issue "Intern Tasks 2021/2022") and merged on 2026-11-27 with the default 1; #135209 (Groene AI) made the setting MaxThreads
+with `auto` by default and removed the fixed costs for small responses (a 10-row gzip HTTP response: 1507 us with 1 thread, 1555 us with auto).
+From #135209, 192 cores: `file` export of 10M rows 505 ms -> 109 ms; HTTP, 500k wide rows 129 ms -> 40 ms.
+A side effect worth knowing: on a many-core machine an export to .gz is now several times faster than to .zst (zstd output is compressed on one thread).
+
+-->
+
+<p style="color: gray; font-size: 14pt; margin-top: 0.3em;">Developers: kavladst, Groene AI.</p>
+</section>
+
+<section class="slide">
+<h2>Faster gzip and xz</h2>
+
+<p style="margin-top: -0.3em;"><b>DEFLATE</b> and <b>LZMA</b> are now implemented in ClickHouse itself:
+<br/>the libraries zlib-ng, libdeflate and liblzma are removed.</p>
+
+<p>Example: 333 MB of TSV as <b>.xz</b>, on AArch64:
+<br/>Writing: <b>26.11: <span style="color: red;">170</span> sec.</b> &nbsp; <b>26.12: <span style="color: green;">116</span> sec.</b>
+<br/>Reading: <b>26.11: <span style="color: red;">3.2</span> sec.</b> &nbsp; <b>26.12: <span style="color: green;">2.1</span> sec.</b></p>
+
+<p style="line-height: 1.4;">&mdash; <b>.xz</b> files are byte-identical to what they were before;
+<br/>&mdash; <b>gzip</b> level 9: 1.5 times faster; <b>zip</b> archives: read 1.6 times faster.</p>
+
+<p>Also replaced with our own code in 26.12: the clients for Kafka,
+<br/>MongoDB, MySQL and HDFS, Cap'n Proto, bcrypt, the XML parser.</p>
+
+<!-- Demo (clickhouse-local, hits, pinned to 16 cores of an AArch64 machine with taskset -c 48-63, files on tmpfs, query time, minimum of 2-3
+interleaved runs, 26.11.1.2934 vs 26.12.1.2858; xz and the serial gzip writer use one thread; the machine is shared — re-test on a quiet one):
+
+xz, 429 260 rows, 332 983 118 bytes of TSV (the compressed file is 62 MB):
+  SELECT * FROM hits WHERE EventDate = '2013-07-20' INTO OUTFILE 'day.tsv.xz';       -- level 3 by default
+      26.11: 170.1 s (170.1, 175.4)     26.12: 115.6 s (115.6, 117.5)     x1.47        (the xz tool 5.8.3, `xz -3 -T1`: 165.7 s)
+  SELECT count() FROM file('day.tsv.xz', LineAsString);
+      26.11: 3.16 s     26.12: 2.06 s     x1.53        (the xz tool, `xz -dc > /dev/null`: 2.88 s)
+  ... INTO OUTFILE 'x.tsv.xz' COMPRESSION 'xz' LEVEL 6   (79 375 rows, 54 MiB):   26.11: 26.8 s     26.12: 23.7 s     x1.13
+  cmp of the .xz files written by 26.11 and 26.12 from the same ordered input (ORDER BY WatchID, ...): identical.
+  `xz -l`: 1 stream, 1 block, CRC64.
+
+gzip:
+  Writing with the default level 3 on one thread: the same speed (35.5 s vs 35.0 s for 7.2 GB), identical bytes (cmp).
+  ... INTO OUTFILE 'x.tsv.gz' COMPRESSION 'gzip' LEVEL 9, 1.13M rows, 1.07 GB of TSV, 26.12 with max_generic_compression_threads = 1:
+      26.11: 18.2 s     26.12: 11.95 s     x1.52       (LEVEL 6: 7.86 s -> 6.74 s, x1.17);  identical bytes at level 9 (cmp)
+  SELECT count() FROM file('hits.tsv.gz', LineAsString);   -- 7.2 GB of TSV, 1.5 GB of gzip
+      26.11: 6.55 s     26.12: 5.92 s     x1.11        (the gzip tool, `gzip -dc > /dev/null`: 18.9 s; pigz -dc: 14.0 s)
+  SELECT count() FROM file('small.zip :: small.tsv', LineAsString);   -- a zip archive (deflate, made by Python zipfile), 1.07 GB of TSV
+      26.11: 1.35 s     26.12: 0.83 s     x1.63        (zip archives were read through zlib-ng)
+
+From the PRs:
+  #135557 (DEFLATE, zlib, gzip in src/IO/Deflate, about 9 thousand lines; zlib-ng and libdeflate removed): the compressor is a port of
+  libdeflate and its output is byte-identical to libdeflate at every level; against libdeflate it is x1.0 at levels 1-3, x1.23 at level 6,
+  x1.72 at level 9 on AArch64 (geometric mean over 12 kinds of data). Everything that went through the zlib API of zlib-ng (the parallel
+  gzip writer, gRPC, Avro, zip archives, RocksDB): deflate x1.57 on AArch64, x1.46 on x86-64; inflate x1.6 on both. The decoder
+  against libdeflate: x1.12 on AArch64, x1.19 on x86-64. CRC-32 on AArch64 is 1.1-2.6 times faster than in libdeflate.
+  #135406 (LZMA in src/IO/LZMA, 9 thousand lines of C++ instead of 38 thousand lines of C of liblzma): "the encoder makes the same
+  decisions as liblzma 5.8.4, so the compressed data is byte-identical for the same options (it is also identical to the output of xz -T1)".
+  CI perf test xz_compression: reading TSV 429 -> 247 ms on AArch64 (x1.74), 286 -> 265 ms on x86-64 (7%); writing x1.16-1.58 on AArch64,
+  7-19% on x86-64. On x86-64 liblzma had inline assembly for its decoder, so the gain there is small.
+  Used by: the xz compression method of files, .7z, .tar.xz, .tar.lzma, zip with LZMA, the xz codec of Avro, the CRC64 function.
+  (liblzma is the library of the 2024 xz backdoor, CVE-2024-3094; ClickHouse was not affected — context only, not a claim of the PR.)
+
+Libraries removed in 26.12, by system.licenses (26.11 vs 26.12): zlib-ng, libdeflate, xz, librdkafka, mongo-c-driver, mongo-cxx-driver,
+mariadb-connector-c, libhdfs3, capnproto, libbcrypt, libcotp; from the changelog also expat (the XML parser), wordnet-blast,
+and the Apache Arrow C++ library with parquet-cpp. SELECT count() FROM system.licenses: 1501 -> 1190.
+
+-->
+
+<p style="color: gray; font-size: 14pt; margin-top: 0.3em;">Developer: Alexey Milovidov.</p>
+</section>
+
+<section class="slide">
+<h2>Parallel listing of files on S3</h2>
+
+<p style="margin-top: -0.3em;">A glob over a &laquo;directory&raquo; with a lot of files:</p>
+
+<p><code style="font-size: 12pt; line-height: 1.3;">SELECT count(), formatReadableSize(sum(_size)) FROM s3(
+    's3://clickhouse-public-datasets/musicbrainz/mlhdplus-complete/*', NOSIGN, One);
+<span style="color: gray;">-- 594415   240.31 GiB</span>
+</code></p>
+
+<p style="margin-top: 0.3em;"><b>26.11: <span style="color: red;">31.2</span> sec.</b> &nbsp; <b>26.12: <span style="color: green;">4.6</span> sec.</b></p>
+
+<p style="line-height: 1.4;">&mdash; before: ListObjects requests one after another, 1000 keys each;
+<br/>&mdash; now: <b style="color: green;">s3_list_object_parallelism</b> = <b>16</b> by default;
+<br/>&mdash; &laquo;directories&raquo; are listed in parallel, unneeded ones are skipped;
+<br/>&mdash; a big flat &laquo;directory&raquo; is split into ranges of keys.</p>
+
+<!-- Demo (a public bucket, works from anywhere; the One format reads no data, so the query only lists):
+
+SELECT count(), formatReadableSize(sum(_size)) FROM s3('s3://clickhouse-public-datasets/musicbrainz/mlhdplus-complete/*', NOSIGN, One);
+  -- 594415   240.31 GiB
+The same with SETTINGS s3_list_object_parallelism = 1 for the old behavior.
+
+Measured from the test machine against real S3 (the bucket is in eu-central-1), minimum of 3-4 runs, query_duration_ms from system.query_log:
+  26.11.1.2934:                              31.2 s    S3ListObjects = 598   (52 ms per request, 1000 keys per page)
+  26.12.1.2858 (default, 16):                 4.6 s    S3ListObjects = 612, S3GetObject = 0
+  26.12, s3_list_object_parallelism = 1:     30.4 s    598 requests
+                                       4:      8.6 s
+                                       8:      4.5 s
+                                      32:      4.6 s
+                                      64:      4.7 s
+One run with 16 took 24 s and one with 16 took 5.8 s (S3 latency varies); the PR measured 38.0 s -> 3.6 s on the same prefix (~75 ms per request there).
+Keys with a common prefix are still listed serially, without a regression (26.12, 16 vs 1):
+  gharchive/original/*.json.gz (104 421 files): 5.7 s vs 6.7 s (109 vs 108 requests);  wikistat/original/pageviews-2020*.gz (8784 files): 0.58 s vs 0.66 s.
+
+Skipping of "directories", checked on a local MinIO (27 216 objects as data/year=2000..2026/month=01..12/day=01..28/part-{0,1,2}.csv; a local
+MinIO answers in a few ms, so real S3 shows more of the effect):
+  SELECT count() FROM s3('http://127.0.0.1:19490/gifts/data/year=*/month=12/day=*/*.csv', ..., One)      -- 2268 files match
+      s3_list_object_parallelism = 1:   1.08 s, S3ListObjects = 31  (every key under data/year= is listed: 28 pages)
+      s3_list_object_parallelism = 16:  0.36 s, S3ListObjects = 86  (small requests, only for month=12)
+  year=*/month=*/day=*/*.csv (all 27 216 files):  1.46 s -> 0.90 s  (31 -> 111 requests)
+  year=2026/month=*/day=24/*.csv (36 files, fits in two pages): 4 requests with both values, as the description of the setting says.
+
+SELECT name, value, default FROM system.settings WHERE name = 's3_list_object_parallelism';   -- 16  16   (the setting does not exist in 26.11)
+From the description of the setting: the listing starts with the first two pages exactly as the serial one, so listings of up to 2000 keys
+do not change. After that the files are listed, and read, in an unspecified order. The walk sends requests with the `/` delimiter and for
+single keys: a bucket policy that allows ListBucket only for one exact prefix needs s3_list_object_parallelism = 1.
+Recursive globs (**), schema inference and the detection of hive partitioning always use the serial listing.
+Applies to the s3 and s3Cluster table functions, the S3 table engine, and gcs, cosn, oss.
+
+History: the issue #65572 "Parallelize listing of files on S3" (2024). The first attempt, #66504 by Konstantin Vedernikov (2024), split the keyspace
+speculatively assuming uniform keys and was closed as fragile. #107567 walks the tree of common prefixes and splits a flat prefix into contiguous
+ranges by the alphabet observed in the listed page, after a probe; #135883 enabled it by default with the serial start.
+
+-->
+
+<p style="float: right;">Demo.</p>
+
+<p style="color: gray; font-size: 14pt; margin-top: 0.3em;">Developers: Konstantin Vedernikov, Alexey Milovidov.</p>
+</section>
 
 <section class="slide">
 <h2>Faster JOINs</h2>
