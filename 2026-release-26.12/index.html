@@ -45,12 +45,7 @@
         /* 3. Snow over the photo slides (class "snow"); it falls only on the slide that is shown. */
         .slide.snow::after {
             content: ''; position: absolute; left: 0; top: -576px; width: 100%; height: 1152px; pointer-events: none;
-            background:
-                radial-gradient(circle at 30px 40px, #fff 0 3px, transparent 4px) 0 0 / 192px 192px,
-                radial-gradient(circle at 150px 110px, #fff 0 2px, transparent 3px) 0 0 / 192px 192px,
-                radial-gradient(circle at 90px 170px, #fff 0 4px, transparent 5px) 0 0 / 288px 288px,
-                radial-gradient(circle at 220px 60px, rgba(255, 255, 255, 0.8) 0 2.5px, transparent 3.5px) 0 0 / 288px 288px,
-                radial-gradient(circle at 60px 100px, rgba(255, 255, 255, 0.7) 0 1.5px, transparent 2.5px) 0 0 / 144px 144px;
+            background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='512' height='576' fill='white'%3E%3Ccircle cx='92' cy='443' r='2.2' fill-opacity='0.64'/%3E%3Ccircle cx='66' cy='506' r='3.0' fill-opacity='0.65'/%3E%3Ccircle cx='477' cy='180' r='2.9' fill-opacity='0.7'/%3E%3Ccircle cx='418' cy='528' r='2.3' fill-opacity='0.64'/%3E%3Ccircle cx='299' cy='139' r='3.0' fill-opacity='0.78'/%3E%3Ccircle cx='491' cy='163' r='2.5' fill-opacity='0.66'/%3E%3Ccircle cx='193' cy='83' r='2.3' fill-opacity='0.57'/%3E%3Ccircle cx='108' cy='470' r='3.6' fill-opacity='0.62'/%3E%3Ccircle cx='174' cy='49' r='2.6' fill-opacity='0.57'/%3E%3Ccircle cx='194' cy='480' r='3.1' fill-opacity='0.92'/%3E%3Ccircle cx='58' cy='73' r='4.1' fill-opacity='0.6'/%3E%3Ccircle cx='312' cy='171' r='3.8' fill-opacity='0.79'/%3E%3Ccircle cx='91' cy='403' r='4.0' fill-opacity='0.59'/%3E%3Ccircle cx='299' cy='311' r='4.0' fill-opacity='0.92'/%3E%3Ccircle cx='400' cy='149' r='3.1' fill-opacity='0.58'/%3E%3Ccircle cx='367' cy='4' r='2.7' fill-opacity='0.82'/%3E%3C/svg%3E") 0 0 / 512px 576px, url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='384' height='288' fill='white'%3E%3Ccircle cx='174' cy='123' r='1.7' fill-opacity='0.8'/%3E%3Ccircle cx='278' cy='91' r='1.7' fill-opacity='0.94'/%3E%3Ccircle cx='276' cy='198' r='2.1' fill-opacity='0.78'/%3E%3Ccircle cx='342' cy='224' r='2.1' fill-opacity='0.71'/%3E%3Ccircle cx='159' cy='212' r='1.3' fill-opacity='0.66'/%3E%3Ccircle cx='137' cy='204' r='1.9' fill-opacity='0.69'/%3E%3Ccircle cx='221' cy='102' r='1.9' fill-opacity='0.85'/%3E%3Ccircle cx='201' cy='111' r='1.9' fill-opacity='0.92'/%3E%3Ccircle cx='239' cy='157' r='1.5' fill-opacity='0.81'/%3E%3Ccircle cx='24' cy='173' r='1.7' fill-opacity='0.75'/%3E%3Ccircle cx='120' cy='249' r='1.9' fill-opacity='0.64'/%3E%3Ccircle cx='170' cy='67' r='1.6' fill-opacity='0.58'/%3E%3Ccircle cx='206' cy='243' r='1.8' fill-opacity='0.79'/%3E%3Ccircle cx='292' cy='246' r='1.7' fill-opacity='0.73'/%3E%3C/svg%3E") 0 0 / 384px 288px;
         }
         .shower.full .slide.snow.active::after { animation: snowfall 18s linear infinite; }
         @keyframes snowfall { to { transform: translateY(576px); } }
@@ -62,7 +57,7 @@
         <p>Author: Alexey Milovidov, 2026-12-17.</p>
     </header>
     <section class="slide snow" id="cover" style="background: url(pictures/back1.jpg); background-size: cover;">
-        <h1 style="margin-top: 15px; line-height: 110%; font-size: 56pt; color: white; -webkit-text-stroke: 1.5px black; paint-order: stroke fill; text-align: center;">ClickHouse Release 26.12 🎄</h1>
+        <h1 style="margin-top: 15px; line-height: 110%; font-size: 56pt; color: white; -webkit-text-stroke: 1.5px black; paint-order: stroke fill; text-align: center;">ClickHouse Release 26.12<br/>🎄</h1>
     </section>
 
 <section class="slide">
@@ -155,13 +150,434 @@ Smaller build size
 <h2 style="color: black; -webkit-text-stroke: 1.5px white; paint-order: stroke fill;">Small And Nice Features 🍬</h2>
 </section>
 
-<!-- TODO: section fragment 'small' is not ready yet -->
+<section class="slide">
+<h2>The changelog is now a table</h2>
+
+<p style="float: right; margin-top: -0.3em;">Demo.</p>
+<p style="margin-top: -0.3em;">What will break if I upgrade from 26.8 LTS?</p>
+
+<p><code style="font-size: 12pt; line-height: 1.3;">SELECT version, description
+FROM <b style="color: green;">system.changelog</b>
+WHERE category = 'Backward Incompatible Change'
+  AND version &gt; (26, 8, 0) AND description ILIKE '%JSON%';
+
+<span style="color: gray;">-- (26,9,0)   `Nullable(Tuple(...))` is now generally available and enabled &hellip;
+-- (26,10,0)  With `input_format_null_as_default = 0`, a JSON `null` for a &hellip;</span>
+</code></p>
+
+<p style="margin-top: 0.3em; line-height: 1.5;">&mdash; one row per changelog entry: <b>version</b>, <b>release_date</b>, <b>is_lts</b>,
+<br/>&emsp; <b>category</b>, <b>description</b>, <b>pull_requests</b>, <b>authors</b>, <b>merged_by</b>;
+<br/>&mdash; 2026 so far: 11 releases, 7,932 entries, 496 authors.</p>
+
+<!-- Demo (26.12.1.2858):
+
+DESCRIBE system.changelog;
+  -- version Tuple(major UInt16, minor UInt8, patch UInt16), release_date Date, is_lts UInt8, category LowCardinality(String),
+  -- description String, pull_requests Array(UInt32), authors Array(String), merged_by Array(String)   (ENGINE = SystemChangelog)
+SELECT count(), uniqExact(version), uniqExactArray(authors), uniqExactArray(pull_requests) FROM system.changelog;
+  -- 7932   11   496   8338      (min version (26,1,0), max version (26,11,0))
+The table is generated from the CHANGELOG.md of the repository at build time (like system.contributors), so the 26.12.1 build has the releases
+26.1 .. 26.11; the entries of 26.12 appear after the generator script is rerun for the release. Older years are not in CHANGELOG.md.
+
+The query on the slide returns 5 rows (the first two are shown, cut):
+  (26,9,0)   `Nullable(Tuple(...))` is now generally available and enabled by default. ...
+  (26,9,0)   New setting `validate_group_by_all_key_types` (default `true`) gates the key-type validation that `GROUP BY ALL` ...
+  (26,10,0)  With `input_format_null_as_default = 0`, a JSON `null` for a non-`Nullable` numeric column now raises an exception ...
+  (26,11,0)  An `INSERT` into a non-empty file through the `File` table engine or the `file` table function now fails with ...
+  (26,11,0)  The compression method of `file` (the explicit argument or the one detected from the file name) now applies to ...
+Without the ILIKE: 103 backward incompatible changes after 26.8 (26.9: 17, 26.10: 38, 26.11: 48).
+
+For the live demo — 2026 in review:
+SELECT version.2 AS release, count() AS changes, bar(changes, 0, 1800, 30) FROM system.changelog GROUP BY release ORDER BY release;
+  -- 1: 342, 2: 357, 3: 350, 4: 428, 5: 380, 6: 646, 7: 689, 8: 973, 9: 765, 10: 1300, 11: 1702
+SELECT version, release_date, category FROM system.changelog WHERE description ILIKE '%animated PNG%';   -- (26,8,0)  2026-08-27  New Feature
+SELECT arrayJoin(authors) AS a, count() AS c FROM system.changelog GROUP BY a ORDER BY c DESC LIMIT 5;
+  -- Groene AI 2279, Alexey Milovidov 1469, Raúl Marín 260, Pavel Kruglov 167, Azat Khuzhin 161
+merged_by (#139136): for pull requests written by AI agents, the people who approved or merged them
+  (top: Alexey Milovidov 862, Pedro Ferreira 374, Raúl Marín 134).
+The table was proposed in the issue #116551 (August 2026); #116826 Valery Petrov, #139136 Alexey Milovidov.
+
+-->
+
+<p style="color: gray; font-size: 14pt; margin-top: 0.3em;">Developers: Valery Petrov, Alexey Milovidov.</p>
+</section>
+
+<section class="slide">
+<h2>Counting workdays</h2>
+
+<p style="margin-top: -0.3em;">How many workdays are left until Christmas? 🎄</p>
+
+<p><code style="font-size: 12pt; line-height: 1.3;">WITH '2026-12-25'::Date AS xmas
+SELECT <b style="color: green;">workdaysBetween</b>(today(), xmas) AS workdays,
+       <b style="color: green;">workdaysBetween</b>(today(), xmas, ['2026-12-24']::Array(Date)) AS with_holiday,
+       <b style="color: green;">workdaysBetween</b>(today(), xmas, [], [7]) AS for_elves;
+
+<span style="color: gray;">-- workdays: 6, with_holiday: 5, for_elves: 7        (on December 17)</span>
+</code></p>
+
+<p style="margin-top: 0.3em; line-height: 1.5;">&mdash; the first day is counted, the last is not, as in <b>dateDiff</b>;
+<br/>&mdash; holidays: a constant array of dates;
+<br/>&mdash; the weekend: <b>[6, 7]</b> by default; the elves rest only on Sundays, <b>[7]</b>.</p>
+
+<!-- Demo (26.12.1.2858; the outputs on the slide are for today() = 2026-12-17, a Thursday — on 2026-12-16 the query returns 7, 6, 8):
+
+WITH '2026-12-25'::Date AS xmas
+SELECT workdaysBetween(today(), xmas) AS workdays, workdaysBetween(today(), xmas, ['2026-12-24']::Array(Date)) AS with_holiday,
+       workdaysBetween(today(), xmas, [], [7]) AS for_elves;
+  -- with '2026-12-17'::Date instead of today(): 6   5   7
+
+SELECT workdaysBetween('2026-12-17'::Date, '2026-12-25'::Date);                                  -- 6   (Dec 17, 18, 21, 22, 23, 24)
+SELECT workdaysBetween('2026-12-17'::Date, '2026-12-25'::Date, ['2026-12-24']::Array(Date));     -- 5
+SELECT workdaysBetween('2026-12-17'::Date, '2026-12-25'::Date, [], [7]);                         -- 7   (Saturday the 19th is a workday)
+SELECT workdaysBetween('2026-12-17'::Date, '2026-12-25'::Date, [], []);                          -- 8   (no weekend = dateDiff('day', ...))
+SELECT workdaysBetween('2026-12-17'::Date, '2026-12-25'::Date, [], [5, 6]);                      -- 6   (a Friday-Saturday weekend)
+SELECT workdaysBetween('2026-12-25'::Date, '2026-12-17'::Date);                                  -- -6  (negative if start > end)
+SELECT workdaysBetween(toDate('2026-12-17'), toDate('2027-01-11'),
+    [toDate('2026-12-24'), toDate('2026-12-25'), toDate('2026-12-31'), toDate('2027-01-01')]);   -- 13
+SELECT workdaysBetween(toDate('2026-01-01'), toDate('2027-01-01'));                              -- 261 workdays in 2026
+Signature: workdaysBetween(start_date, end_date[, holidays[, weekend]]) -> Int64. Dates: Date, Date32, DateTime, DateTime64 (a String is rejected:
+ILLEGAL_TYPE_OF_ARGUMENT, hence the ::Date). holidays and weekend must be constants ("Argument at index 2 ... must be constant" for materialize()).
+Weekend days are numbered from 1 (Monday) to 7 (Sunday), as in toDayOfWeek. system.functions: introduced_in 26.12.
+Closes the issue #7700 "Net work days function" (November 2019).
+
+-->
+
+<p style="color: gray; font-size: 14pt; margin-top: 0.3em;">Developer: Samuel Krempaský.</p>
+</section>
+
+<section class="slide">
+<h2>HTTP PUT can create the table</h2>
+
+<p style="margin-top: -0.3em;">Upload a file into a table that does not exist yet 🎁</p>
+
+<p style="margin-top: -0.5em;"><code style="font-size: 11pt; line-height: 1.3;"><span style="color: gray;">$ cat users.d/put.yaml</span>
+
+profiles:
+    default:
+        <b style="color: green;">http_put_create_table_with_inferred_schema_if_not_exists</b>: 1
+
+$ curl <b>-T gifts.csv</b> 'http://localhost:8123/default/<b>gifts.CSV</b>'
+$ curl 'http://localhost:8123/?query=SHOW+CREATE+TABLE+gifts'
+<span style="color: gray;">CREATE TABLE default.gifts (`child` Nullable(String), `gift` Nullable(String),
+    `weight_kg` Nullable(Float64), `wrapped` Nullable(Bool))
+ENGINE = MergeTree ORDER BY tuple()</span>
+</code></p>
+
+<p style="margin-top: 0.3em; line-height: 1.5;">&mdash; the structure is inferred from the data: CSV, JSON, Parquet, &hellip;
+<br/>&mdash; needs the <b>CREATE TABLE</b> privilege; disabled by default.</p>
+
+<!-- Demo (26.12.1.2858; the setting in a profile was tested on a separate server on port 8420, the URL parameter on the shared one):
+
+$ cat gifts.csv
+child,gift,weight_kg,wrapped
+Alice,sled,4.5,true
+Bob,candy cane,0.1,true
+Carol,snow globe,0.8,false
+
+$ curl -T gifts.csv 'http://127.0.0.1:8123/default/gifts.CSV'
+  -- without the setting: HTTP 404, Code: 60. DB::Exception: Table default.gifts does not exist. (UNKNOWN_TABLE)
+  -- with the setting in the profile: HTTP 200
+$ curl -T gifts.csv 'http://127.0.0.1:8123/default/gifts.CSV?http_put_create_table_with_inferred_schema_if_not_exists=1'     -- HTTP 200 (as a URL parameter)
+SHOW CREATE TABLE gifts:
+  CREATE TABLE default.gifts (`child` Nullable(String), `gift` Nullable(String), `weight_kg` Nullable(Float64), `wrapped` Nullable(Bool))
+  ENGINE = MergeTree ORDER BY tuple() SETTINGS index_granularity = 8192
+  (the header row of the CSV is detected, as in the file() table function)
+$ curl 'http://127.0.0.1:8123/default/gifts.JSONEachRow'
+  {"child":"Alice","gift":"sled","weight_kg":4.5,"wrapped":true} ... three rows
+A second PUT to the same path appends to the existing table (4 rows after `printf 'Dave,reindeer plush,0.4,true\n' | curl -X PUT --data-binary @- ...`).
+Parquet: curl -T elves.parquet '.../small/elves.Parquet?...=1'  ->  (`id` UInt64, `name` String, `day` Date32), 1000 rows.
+JSONEachRow works the same. The schema inference and default_table_engine settings apply:
+  ...&schema_inference_make_columns_nullable=0&default_table_engine=Memory  ->  (`child` String, `gift` String, `weight_kg` Float64, `wrapped` Nullable(Bool)) ENGINE = Memory
+A user with only INSERT: HTTP 403, "Not enough privileges ... necessary to have the grant CREATE TABLE ON small.gifts3", and no table is left behind.
+A format without schema inference: PUT .../t.RowBinary -> HTTP 400 "rowbinary file format doesn't support schema inference".
+system.settings: http_put_create_table_with_inferred_schema_if_not_exists, Bool, default 0, tier Production. The PR's own category is New Feature;
+the changelog lists the entry under Experimental Feature. PUT uploads themselves appeared in 26.11 (server setting http_allow_path_requests, enabled by default).
+#135909, the second part of the issue #38775 "Even simpler data upload" (July 2022).
+
+-->
+
+<p style="color: gray; font-size: 14pt; margin-top: 0.3em;">Developer: Alexey Milovidov.</p>
+</section>
+
+<section class="slide">
+<h2 style="font-size: 30pt;">ATTACH PARTITION across partition keys</h2>
+
+<p style="margin-top: -0.3em;">From daily partitions to monthly ones, without rewriting the data:</p>
+
+<p style="margin-top: -0.5em;"><code style="font-size: 11pt; line-height: 1.3;">CREATE TABLE letters_daily (time DateTime, child String, wish String)
+ENGINE = MergeTree ORDER BY time PARTITION BY <b>toDate(time)</b>;
+
+CREATE TABLE letters_monthly (time DateTime, child String, wish String)
+ENGINE = MergeTree ORDER BY time PARTITION BY <b>toYYYYMM(time)</b>;
+
+ALTER TABLE letters_monthly <b style="color: green;">ATTACH PARTITION</b> '2026-12-01' <b style="color: green;">FROM</b> letters_daily;
+ALTER TABLE letters_daily <b style="color: green;">MOVE PARTITION</b> '2026-12-02' <b style="color: green;">TO TABLE</b> letters_monthly;
+</code></p>
+
+<p style="margin-top: 0.3em; line-height: 1.5;">&mdash; the source key must be more granular: day &rarr; month,
+<br/>&emsp; (region, date) &rarr; hash of region, any key &rarr; no key;
+<br/>&mdash; the new partition is found by the min-max index of the parts;
+<br/>&emsp; if it cannot be proven, the query fails.</p>
+
+<!-- Demo (26.12.1.2858):
+
+CREATE TABLE letters_daily (time DateTime, child String, wish String) ENGINE = MergeTree PARTITION BY toDate(time) ORDER BY time;
+CREATE TABLE letters_monthly (time DateTime, child String, wish String) ENGINE = MergeTree PARTITION BY toYYYYMM(time) ORDER BY time;
+CREATE TABLE letters_all (time DateTime, child String, wish String) ENGINE = MergeTree ORDER BY time;
+INSERT INTO letters_daily SELECT toDateTime('2026-12-01 00:00:00') + number * 60, 'child' || number, ['sled','candy','snow globe','puppy'][number % 4 + 1] FROM numbers(30000);
+  -- 21 daily partitions, 1440 rows each
+ALTER TABLE letters_monthly ATTACH PARTITION '2026-12-01' FROM letters_daily;      -- the partition in the query is a partition of the SOURCE table
+ALTER TABLE letters_daily MOVE PARTITION '2026-12-02' TO TABLE letters_monthly;
+SELECT partition, name, rows FROM system.parts WHERE table = 'letters_monthly' AND active;
+  -- 202612  202612_1_1_0  1440
+  -- 202612  202612_2_2_0  1440
+ALTER TABLE letters_all ATTACH PARTITION '2026-12-03' FROM letters_daily;          -- into a table without a partition key: tuple()  all_1_1_0  1440
+ALTER TABLE letters_monthly ATTACH PARTITION ALL FROM letters_daily;               -- 202612: 22 parts, 31440 rows
+CHECK TABLE letters_monthly;                                                       -- all parts pass
+The data is not rewritten: data.bin, data.cmrk4, primary.cidx, minmax_time.idx, columns.txt, ... of the attached part have the same inodes as in the
+source part (hardlinks); only partition.dat and checksums.txt are written anew.
+The other direction fails: ALTER TABLE letters_daily ATTACH PARTITION 202612 FROM letters_monthly
+  -- Code: 36. Tables have different partition key, and data parts of partition 202612 ... cannot be attached ...: cannot prove that all rows belong to one partition of the destination table ...
+(region, date) -> cityHash64(region) % 16 and (region, date) -> toMonday(date) also work:
+  ALTER TABLE dst_hash ATTACH PARTITION ('north', '2026-12-20') FROM src_rd;       -- partition 11
+  ALTER TABLE dst_week ATTACH PARTITION ('north', '2026-12-21') FROM src_rd;       -- partition 2026-12-21; ('north', '2026-12-20') goes to 2026-12-14
+26.11.1.2934: ALTER TABLE letters_monthly ATTACH PARTITION ID '20261201' FROM letters_daily  ->  Code: 36. Tables have different partition key. (BAD_ARGUMENTS)
+REPLACE PARTITION still requires the same partition key. No setting: only the queries that used to fail behave differently.
+Rules (from the PR #135875): every expression of the destination key must be either an expression of columns that have a single value in the partition
+(any functions), or proven constant inside the ranges of the min-max index (monotonic functions). Float and Nullable key columns are not accepted.
+History: the issue #13826 is from August 2020. The first implementation, #39507 by Arthur Passos, was merged in January 2024 (24.1) and reverted (#59688);
+this one is written anew, also for ReplicatedMergeTree.
+
+-->
+
+<p style="color: gray; font-size: 14pt; margin-top: 0.3em;">Developers: Arthur Passos, Alexey Milovidov.</p>
+</section>
+
+<section class="slide">
+<h2>CSS selectors for HTML</h2>
+
+<p style="float: right; margin-top: -0.3em;">Demo.</p>
+<p style="margin-top: -0.3em;">Like <b>querySelector</b> and <b>querySelectorAll</b> in JavaScript:</p>
+
+<p><code style="font-size: 11.5pt; line-height: 1.3;">SELECT <b style="color: green;">extractHTMLAll</b>(
+    '&lt;ul&gt;&lt;li class="nice"&gt;Alice&lt;li class="naughty"&gt;Bob&lt;li class="nice"&gt;Carol&lt;/ul&gt;',
+    'li.nice::text');
+<span style="color: gray;">-- ['Alice','Carol']</span>
+
+SELECT <b style="color: green;">extractHTMLOne</b>(html, 'title::text') AS title,
+       <b style="color: green;">extractHTMLAll</b>(html, '.titleline &gt; a::attr(href)') AS links
+FROM url('https://news.ycombinator.com/', RawBLOB, 'html String');
+</code></p>
+
+<p style="margin-top: 0.3em; line-height: 1.5;">&mdash; tags, classes, ids, attributes, combinators, <b>:nth-child</b>, <b>:not</b>;
+<br/>&mdash; <b>::text</b> and <b>::attr(name)</b> choose what to return, as in Scrapy;
+<br/>&mdash; a single pass without a DOM: hundreds of MB/sec on one core.</p>
+
+<!-- Demo (26.12.1.2858):
+
+SELECT extractHTMLAll('<ul><li class="nice">Alice<li class="naughty">Bob<li class="nice">Carol</ul>', 'li.nice::text');     -- ['Alice','Carol']  (<li> without end tags)
+SELECT extractHTMLAll('<ul><li class="nice">Alice<li class="naughty">Bob<li class="nice">Carol</ul>', 'li:not(.nice)::text');   -- ['Bob']
+SELECT extractHTMLOne('<ul><li>One</li><li class="x">Two</li></ul>', 'li.x');                                              -- <li class="x">Two</li>  (outer HTML by default)
+SELECT extractHTMLOne('<meta property="og:image" content="https://example.com/a.png">', 'meta[property="og:image"]::attr(content)');   -- https://example.com/a.png
+SELECT extractHTMLAll('<table><tr><td>1<td>2<tr><td>3<td>4</table>', 'tr > td:nth-child(2)::text');                         -- ['2','4']
+
+A real page (the live demo):
+SELECT extractHTMLOne(html, 'title::text') AS title, extractHTMLAll(html, '.titleline > a::attr(href)') AS links
+FROM url('https://news.ycombinator.com/', RawBLOB, 'html String') FORMAT Vertical;
+  -- title: Hacker News;  links: ['https://www.youtube.com/watch?v=...','https://github.com/...', ...]   (30 links; the page is 32 KB)
+SELECT arrayJoin(extractHTMLAll(html, '.titleline > a::text')) AS title FROM url('https://news.ycombinator.com/', RawBLOB, 'html String') LIMIT 5;
+  -- the titles of the front page; 'span.score::text' gives ['325 points','1904 points', ...]
+SELECT extractHTMLOne(html, 'h1::text') FROM url('https://en.wikipedia.org/wiki/Santa_Claus%27s_reindeer', RawBLOB, 'html String');   -- Santa Claus's reindeer
+Another one: the slide titles of the previous release deck —
+SELECT arrayJoin(extractHTMLAll(html, 'section.slide > h2::text')) FROM url('https://presentations.clickhouse.com/2026-release-26.11/', RawBLOB, 'html String');
+  -- ClickHouse release 26.11, Thanksgiving Release 26.11, Small And Nice Features, Permutations and combinations, ...
+
+Speed, one thread, the Hacker News front page repeated 20000 times (644 MB), on the busy test machine:
+  'a::attr(href)' 1.63 sec (about 400 MB/s);  '.titleline > a::text' 1.90 sec (about 340 MB/s).
+  From the PR (#135185, synthetic 36 KB pages, aarch64): a scan without matches 930 MB/s, 'a::attr(href)' 720 MB/s, 'div.item > a' 630 MB/s.
+"No DOM. A single left-to-right pass with a SIMD-scanning tokenizer and a stack of open elements"; extractHTMLOne stops at the first match.
+Not supported (rejected with an error): :last-child, :has, namespaces — they need lookahead
+  ('p:last-child' -> Code: 36. Cannot parse CSS selector ...: unsupported pseudo-class :last-child, the supported pseudo-classes are :first-child, :nth-child, :not, :root). HTML entities are not decoded: use decodeHTMLComponent.
+Verified against soupsieve (BeautifulSoup's CSS engine) on 63,000 random documents: 0 mismatches (from the PR).
+Credits: the first prototype with the same function names is #38000 by Kirill Ershov (June 2022, not merged); #135185 is written from scratch.
+
+-->
+
+<p style="color: gray; font-size: 14pt; margin-top: 0.3em;">Developers: Kirill Ershov, Alexey Milovidov.</p>
+</section>
+
+<section class="slide">
+<h2>Removing garbage from URLs</h2>
+
+<p style="margin-top: -0.3em;"><code style="font-size: 11pt; line-height: 1.3;">SELECT <b style="color: green;">removeGarbageParametersFromURL</b>(
+  'https://shop.example/gifts?category=toys&amp;sid=3f9a1c7e5b2d4086a1f0c9e8d7b6a543&amp;page=2');
+
+<span style="color: gray;">-- https://shop.example/gifts?category=toys&amp;page=2</span>
+</code></p>
+
+<p style="margin-top: 0.3em; line-height: 1.5;">Removes the parameters with values that look random:
+<br/>&mdash; session IDs, signatures, hashes, JWT;
+<br/>&mdash; access keys and tokens of well-known formats:
+<br/>&emsp; AWS, OpenAI, Anthropic, GitHub, Stripe, &hellip;</p>
+
+<p style="line-height: 1.5;">For web analytics, and for URLs with credentials, like pre-signed links.
+<br/>It is a heuristic: a YouTube video ID looks random as well.</p>
+
+<!-- Demo (26.12.1.2858):
+
+SELECT removeGarbageParametersFromURL('https://shop.example/gifts?category=toys&sid=3f9a1c7e5b2d4086a1f0c9e8d7b6a543&page=2');
+  -- https://shop.example/gifts?category=toys&page=2
+SELECT removeGarbageParametersFromURL('https://northpole.example/letters?year=2026&token=eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJzYW50YSIsImlhdCI6MTc5ODE1NjgwMH0.SflKxwRJSMeKKF2QT4fwpMeJf36POk6yJV_adQssw5c&sort=nice');
+  -- https://northpole.example/letters?year=2026&sort=nice                    (a JWT)
+SELECT removeGarbageParametersFromURL('https://api.example.com/v1/chat?model=x&key=sk-ant-api03-AbCdEfGhIjKlMnOpQrStUvWxYz0123456789AbCdEfGhIjKlMnOpQrStUvWxYz&stream=1');
+  -- https://api.example.com/v1/chat?model=x&stream=1                         (a token of a well-known format)
+SELECT removeGarbageParametersFromURL('https://bucket.s3.amazonaws.com/gifts.parquet?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=AKIAIOSFODNN7EXAMPLE%2F20261224%2Fus-east-1%2Fs3%2Faws4_request&X-Amz-Date=20261224T000000Z&X-Amz-Expires=86400&X-Amz-SignedHeaders=host&X-Amz-Signature=aeeed9bbccd4d02ee5c0109b86d86835f995330da4c265957d157751f604d404');
+  -- https://bucket.s3.amazonaws.com/gifts.parquet?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Date=20261224T000000Z&X-Amz-Expires=86400&X-Amz-SignedHeaders=host
+SELECT removeGarbageParametersFromURL('https://example.com/?id=550e8400-e29b-41d4-a716-446655440000&q=christmas+tree&n=12345678901234567&promo=BlackFriday2024&ref=ghp_16C7e42F292c6912E7710c838347Ae178B4a');
+  -- https://example.com/?id=550e8400-e29b-41d4-a716-446655440000&q=christmas+tree&n=12345678901234567
+  -- (a dashed UUID, words and long numbers are kept; the GitHub token is removed; so is promo=BlackFriday2024 — the documentation warns about short values that mix letters and digits)
+The heuristic also removes meaningful random-looking identifiers:
+SELECT removeGarbageParametersFromURL('https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=42s');   -- https://www.youtube.com/watch?t=42s
+SELECT removeGarbageParametersFromURL('https://example.com/?v=d41d8cd98f00b204e9800998ecf8427e');   -- https://example.com/?   (the ? stays, as with cutURLParameter)
+
+On hits (100M rows): SELECT count(), countIf(URL != removeGarbageParametersFromURL(URL)), uniqExact(URL), uniqExact(removeGarbageParametersFromURL(URL)) FROM hits;
+  -- 99997497   1423173   18342019   18319117     2.0 sec.
+  The most frequently removed parameter there is filmId (924,746 rows) — a video identifier, e.g. search?filmId=-i6mNzvW0Cw: the same caveat as with YouTube.
+Rules (system.functions): a value is removed if it is hex of at least 16 digits or base64 of at least 11 characters (standard or URL-safe alphabet, optional padding,
+optionally split by '.' as in JWT) AND its symbol histogram is close to uniform; or if it starts with a token prefix of AWS (AKIA, ASIA), OpenAI (sk-...), Anthropic (sk-ant-),
+GitHub (ghp_, gho_, ..., github_pat_), Cloudflare, Google (AIza), GitLab (glpat-), Slack (xoxb-, xoxp-), Stripe (sk_live_, ...), Hugging Face (hf_), npm (npm_), PyPI;
+or ends with /aws4_request or /goog4_request (X-Amz-Credential, X-Goog-Credential). Values are percent-decoded for the check. Parameters without '=' are kept.
+From the PR #135175: random base64 tokens are removed in 92.5-98% of cases, hex in 93.5-97%, 3,000 of 3,000 JWTs; 0% of words, CamelCase, numbers, versions.
+The feature request is #6498 by Alexey Milovidov, August 2019. #135175 Groene AI (the heuristic), #137125 Alexey Milovidov (access keys and tokens).
+
+-->
+
+<p style="color: gray; font-size: 14pt; margin-top: 0.3em;">Developers: Groene AI, Alexey Milovidov.</p>
+</section>
 
 <section class="slide snow" style="background: url(pictures/back4.jpg); background-size: cover;">
 <h2 style="color: white; -webkit-text-stroke: 1.5px black; paint-order: stroke fill;">Data Types And Codecs 🎁</h2>
 </section>
 
-<!-- TODO: section fragment 'types' is not ready yet -->
+<section class="slide">
+<h2>512-bit integers and decimals</h2>
+
+<p style="margin-top: -0.3em;"><b>Int512</b>, <b>UInt512</b> and <b>Decimal512</b>: Decimal(P, S) with up to <b>153</b> digits.</p>
+
+<p><code style="font-size: 11pt; line-height: 1.3;">SELECT bitNot(0::<b style="color: green;">UInt512</b>);   <span style="color: gray;">-- the largest: 2^512 - 1, 155 digits</span>
+
+<span style="color: gray;">134078079299425970995740249982058461274793658205923933777235614437217640300735
+46976801874298166903427690031858186486050853753882811946569946433649006084095</span>
+
+SELECT 1::<b style="color: green;">Decimal(153, 152)</b> / 3;   <span style="color: gray;">-- 0.3333333333333333333333333333333333333333333333333...</span>
+</code></p>
+
+<p style="margin-top: 0.3em; line-height: 1.5;">&mdash; arithmetic, comparisons, aggregation, sorting, JOIN, MergeTree keys;
+<br/>&mdash; Native, RowBinary, Parquet, ORC, Arrow, Avro, Protobuf, text formats;
+<br/>&mdash; UInt256 holds 57!, UInt512 holds <b>98!</b> &mdash; the number of routes
+<br/>&emsp; for Santa to visit 98 houses 🎅</p>
+
+<!-- Demo (26.12.1.2858):
+
+SELECT bitNot(0::UInt512);
+  -- 13407807929942597099574024998205846127479365820592393377723561443721764030073546976801874298166903427690031858186486050853753882811946569946433649006084095   (155 digits, 1.34e154)
+SELECT toInt512(bitShiftRight(bitNot(toUInt512(0)), 1)) AS imax, -imax - 1 AS imin;
+  --  6703903964971298549787012499102923063739682910296196688861780721860882015036773488400937149083451713845015929093243025426876941405973284973216824503042047   (154 digits, 6.7e153)
+  -- -6703903964971298549787012499102923063739682910296196688861780721860882015036773488400937149083451713845015929093243025426876941405973284973216824503042048
+SELECT toDecimal512(repeat('9', 153), 0) AS dmax, toTypeName(dmax);     -- 153 nines, Decimal(153, 0)
+SELECT CAST('1.5' AS Decimal(154, 76));   -- Code: 69. Wrong precision: it must be between 1 and 153, got 154   (10^154 does not fit into 511 bits)
+SELECT 1::Decimal(153, 152) / 3;          -- 0. and 152 threes
+SELECT toTypeName(toDecimal512(1, 10)), toTypeName(CAST(1 AS Decimal512(2)));   -- Decimal(153, 10)   Decimal(153, 2)
+SELECT bitNot(toUInt512(0)) + 1;          -- 0   (integers wrap, as the narrower ones do)
+
+Factorials (the largest that fits): UInt64 20!, UInt256 57!, UInt512 98!:
+SELECT arrayFold((acc, x) -> acc * x, range(1, 99), 1::UInt512);
+  -- 9426890448883247745626185743057242473809693764078951663494238777294707070023223798882976159207729119823605850588608460429412647567360000000000000000000000   (154 digits)
+  range(1, 100) wraps around (99! = 9.3e155 > 1.34e154); for UInt256: range(1, 58) is exact (57! = 4.05e76), range(1, 59) wraps.
+
+What works (all run on the test server):
+SELECT toUInt256(1) + toUInt512(1) AS s, toTypeName(s);        -- 2  UInt512
+SELECT intDiv(toInt512(-7), 2), toInt512(-7) % 3, abs(toInt512(-7)), toInt512(-5) / 2;   -- -3  -1  7 (UInt512)  -2.5 (Float64)
+SELECT bitAnd(toUInt512(255), 15), hex(toUInt512(255)), bitCount(bitNot(toUInt512(0))), gcd(toUInt512(12), toUInt512(18));   -- 15  FF  512  6
+CREATE TABLE types.sigs (sig UInt512, slot UInt64, fee Decimal(100, 18), delta Int512) ENGINE = MergeTree ORDER BY sig PARTITION BY sig % 4;
+INSERT INTO types.sigs SELECT reinterpretAsUInt512(reverse(SHA512(toString(number)))), number, toDecimal512(number, 18) / 7, toInt512(number) - 500000 FROM numbers(1000000);
+SELECT count(), uniqExact(sig), sum(fee), sum(delta), avg(delta), toTypeName(sum(fee)), toTypeName(sum(delta)) FROM types.sigs;
+  -- 1000000  1000000  71428499999.999999999999571429  -500000  -0.5  Decimal(153, 18)  Int512
+SELECT slot FROM types.sigs WHERE sig = reinterpretAsUInt512(reverse(SHA512('777')));   -- 777; EXPLAIN indexes = 1: Partition 1/4 parts, PrimaryKey 1/31 granules, binary search
+SELECT count() FROM types.sigs a JOIN types.sigs b ON a.sig = b.sig WHERE a.slot < 1000;   -- 1000
+SELECT sig % 10 AS k, count() FROM types.sigs GROUP BY k ORDER BY k;  SELECT DISTINCT delta ... ORDER BY delta;  ... WHERE sig IN (SELECT ...)   -- all work
+Parquet: written as FIXED_LEN_BYTE_ARRAY(64) for the integers (DESCRIBE shows FixedString(64)) and read back with an explicit structure
+  'sig UInt512, ..., delta Int512'; Decimal(100, 18) round-trips as a decimal. JSONEachRow, CSV, TSV: plain digits.
+Each value takes 64 bytes: byteSize(toUInt512(1)) = 64, also for Decimal512.
+Not supported (from the PR): CAST(x AS Decimal(153, 3)) from a 512-bit integer (use toDecimal512), avgWeighted, sparkbar, isProbablePrime,
+  the Delta codec, ranges of range_hashed dictionaries.
+
+History: Int128, Int256, UInt256 and Decimal256 (76 digits) appeared in 20.8 (September 2020, experimental) and became production-ready in 21.6.
+The request for Decimal512 is #82646 (2025-06): "the existing Decimal256 is not enough ... financial and Web3 analysis".
+The pull request #106702 was opened by Lyman (bytehalo-infra) in June 2026 and reworked on top of it by Alexey Milovidov (41 of 42 commits).
+
+-->
+
+<p style="color: gray; font-size: 14pt; margin-top: 0.3em;">Developers: Lyman, Alexey Milovidov.</p>
+</section>
+
+<section class="slide">
+<h2>What needs 512 bits?</h2>
+
+<p style="margin-top: -0.3em;"><b>Hashes and signatures</b> &mdash; 64 bytes as one number:</p>
+
+<p style="margin-top: -0.5em;"><code style="font-size: 11pt; line-height: 1.3;">SELECT <b style="color: green;">reinterpretAsUInt512</b>(reverse(SHA512('Ho-ho-ho'))) AS h, hex(h);
+
+<span style="color: gray;">-- a transaction id in Solana is an Ed25519 signature: 64 bytes, 88 characters in base58</span>
+SELECT <b style="color: green;">reinterpretAsUInt512</b>(reverse(base58Decode('5VERv8NMvzbJMEkV8xnrLkEaWRt...'))) AS id;
+</code></p>
+
+<p><b>Money</b> &mdash; amounts in Ethereum are uint256, their products are not:</p>
+
+<p style="margin-top: -0.5em;"><code style="font-size: 11pt; line-height: 1.3;">SELECT bitNot(0::UInt256) AS x,   <span style="color: gray;">-- 2^256 - 1</span>
+       x * x,                     <span style="color: gray;">-- 1: wraps around</span>
+       x::<b style="color: green;">UInt512</b> * x;            <span style="color: gray;">-- 13407807929942597099574024998205846127479365820592...</span>
+
+SELECT toDecimal256('99999999999999999999999999999999999999.99', 2) AS amount,
+       amount * amount,                    <span style="color: gray;">-- wrong: -44365101041192845965331047...</span>
+       amount::<b style="color: green;">Decimal(153, 2)</b> * amount;   <span style="color: gray;">-- 99999999999999999999999999999999999999980...</span>
+</code></p>
+
+<p style="margin-top: 0.3em;">Smart contracts call <b>mulDiv</b> for it: a 512-bit intermediate product.</p>
+
+<!-- Demo (26.12.1.2858):
+
+SELECT reinterpretAsUInt512(reverse(SHA512('Ho-ho-ho'))) AS h, hex(h), hex(SHA512('Ho-ho-ho'));
+  -- hex(h) = hex(SHA512(...)) = 056895F690A08C1D2D7F24FEBA208BD109D5F91DF18A2252C894B94A41A5EA0AD267FC053E4D961983FCF9015A8E065E3FC8960ABB625841AB8F132EFA037112
+  SHA512 returns FixedString(64); reinterpretAs* is little-endian, so reverse() makes the number read like the hex of the digest
+  (and makes ORDER BY the number the same as ORDER BY the hex string). Functions that exist: toUInt512, toInt512, toDecimal512 and their
+  OrZero / OrNull / OrDefault variants, reinterpretAsUInt512, reinterpretAsInt512. There is no keccak512 function (keccak256, SHA512, SHA512_256, BLAKE3 exist).
+
+A Solana transaction id (the example signature from the Solana documentation), round trip:
+SELECT length(base58Decode('5VERv8NMvzbJMEkV8xnrLkEaWRtSz9CosKDYjCJjBRnbJLgp8uirBgmQpjKhoR4tjF3ZpRzrFmBV6UjKdiSZkQUW')) AS bytes,
+       reinterpretAsUInt512(reverse(base58Decode('5VERv8NMvzbJMEkV8xnrLkEaWRtSz9CosKDYjCJjBRnbJLgp8uirBgmQpjKhoR4tjF3ZpRzrFmBV6UjKdiSZkQUW'))) AS id,
+       hex(id), base58Encode(reverse(reinterpretAsString(id))) AS back FORMAT Vertical;
+  -- bytes: 64
+  -- id:    11753504714669949022475393065863372518510404026796759152780698608517536121716524306768709757361611186640324719806986236506008722476530398806488409212165135
+  -- hex:   E069EF2FBE487298F22FFECBED57A45DE555160D7152F1F9C3269CDE05E428FCAA5E622F727C45CBD5446AF507AE6394CAB8E3A4E0787289698822583B479C0F
+  -- back:  5VERv8NMvzbJMEkV8xnrLkEaWRtSz9CosKDYjCJjBRnbJLgp8uirBgmQpjKhoR4tjF3ZpRzrFmBV6UjKdiSZkQUW
+  A table with ORDER BY such a column and a point lookup by it are in the Demo comment of the previous slide (types.sigs).
+
+SELECT bitNot(0::UInt256) AS x, x * x AS wraps, x::UInt512 * x AS exact, toTypeName(wraps), toTypeName(exact) FORMAT Vertical;
+  -- x:     115792089237316195423570985008687907853269984665640564039457584007913129639935
+  -- wraps: 1   (UInt256)
+  -- exact: 13407807929942597099574024998205846127479365820592393377723561443721764030073315392623399665776056285720014482370779510884422601683867654778417822746804225   (UInt512)
+  This is why Solidity has mulDiv (a * b / c with a 512-bit intermediate product), e.g. FullMath.mulDiv in Uniswap v3.
+  Sums wrap too: sum of three values of 2^256 - 1 is ...933 as UInt256 and 347376267711948586270712955026063723559809953996921692118372752023739388919805 with sum(x::UInt512).
+
+SELECT toDecimal256('99999999999999999999999999999999999999.99', 2) AS amount, amount * amount AS p256, toTypeName(p256), amount::Decimal(153, 2) * amount AS p512, toTypeName(p512) FORMAT Vertical;
+  -- p256: -4436510104119284596533104750635238524526675111344733009135258283694400890.4703   Decimal(76, 4)    -- a wrong result, without an error (decimal_check_overflow = 1)
+  -- p512: 9999999999999999999999999999999999999998000000000000000000000000000000000000.0001  Decimal(153, 4)
+  Another one: toDecimal256('1234567890123456789012345678901234567890.123456789012345678', 18) squared is wrong as Decimal(76, 36)
+  and exact (1524157875323883675049535156256668194500838287337600975520286541713153482703427.831123554031397676527968299765279684) as Decimal(153, 36).
+
+-->
+</section>
 
 <!-- TODO: section fragment 'codecs' is not ready yet -->
 
