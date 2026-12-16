@@ -140,7 +140,6 @@ AI agent
 Predictive autocomplete
 clickhouse-metrics-agent
 Windows
-Hardening with CFI
 Reproducible builds
 Smaller build size
 
@@ -158,6 +157,10 @@ Slides that are not in the list above (extras, and the pictures that the list as
 Not presented — Keyed recursive CTE: #107070 was merged on Dec 8 and reverted on Dec 9 (#139084); `USING KEY` is a syntax error in 26.12.1.2858 and in master.
   The re-land requested on Dec 16 has no pull request yet (checked on Dec 16, 05:13 UTC). A slide draft (shortest sleigh routes; never executed with USING KEY)
   is kept on the test machine: /home/ubuntu/rel2612/slides/query_keyed_cte_draft.html — it goes after "Intersection of aggregate function states".
+
+Removed on Dec 16 at the author's request: "Hardening with CFI" — CFI is a separate build type, not the default (#133736 is open); to be presented when it is.
+  With it went the line about BTI on ARM, which IS in the official 26.12 builds (#130510, Nikita Taranov). The slide is kept on the test machine:
+  /home/ubuntu/rel2612/slides/removed_cfi.html
 
 Titles that differ from the items: "Faster GROUP BY in order" is the item "Faster read-in-order" (the effect is in the aggregation in order;
   ORDER BY and DISTINCT in order gained 0-10% on hits). "The changelog is now a table" is system.changelog; "CSS selectors for HTML" is the HTML extraction.
@@ -181,7 +184,7 @@ Credits to check (earlier attempts credited first): Arthur Passos on ATTACH PART
   iyubondyrev on the autocomplete (#69641). Also: Lyman + Alexey Milovidov on the 512-bit types; Sharon Joe as the co-author of the geo aggregates;
   "Shreyas" for the misa77 library; kavladst (parallel gzip, #36933) is a handle, no readable name found.
 Where the binary differs from the changelog: the setting of the PUT auto-create is tier Production (the changelog lists it as experimental — no 🧪 on the slide);
-  allow_insert_into_iceberg is Beta; CFI is not enabled in the official builds (#133736 is open); the Windows binary is published for master only;
+  allow_insert_into_iceberg is Beta; the Windows binary is published for master only;
   system.changelog in the 26.12.1 build has the releases 26.1 .. 26.11.
 
 Other notable changes of 26.12 that are not in the list: the Kafka engine without librdkafka; the default Docker image built FROM scratch, listening on loopback
@@ -3117,56 +3120,6 @@ looks for programs in the current directory. Not checked on Windows. PowerShell 
 -->
 
 <p style="color: gray; font-size: 14pt; margin-top: 0.3em;">Developer: Alexey Milovidov.</p>
-</section>
-
-<section class="slide">
-<h2>Control flow integrity</h2>
-
-<p style="margin-top: -0.3em;"><b>Clang CFI</b> checks every virtual call, function pointer and cast at run time:
-<br/>a corrupted pointer stops the process instead of running someone's code.</p>
-
-<p>In 26.12, ClickHouse builds and runs with <b>all</b> CFI checks:</p>
-
-<p style="margin-top: -0.4em; line-height: 1.35;">&mdash; <b style="color: green;">-DENABLE_CFI=1</b>, for glibc and musl, x86-64 and ARM;
-<br/>&mdash; no exemptions: the violations are fixed in libc++, musl, OpenSSL, gRPC&hellip;
-<br/>&mdash; the Rust libraries and the JIT-compiled code are checked as well;
-<br/>&mdash; over 20 optimizations for the speed of the CFI build;
-<br/>&mdash; a weekly CI run. Next: CFI in the official builds.</p>
-
-<p style="margin-top: 0.3em;">Already in the official builds: <b>BTI</b> on ARM, next to PAC from 26.11.</p>
-
-<!-- Demo: nothing to run — CFI is a build option, and it is OFF in the official builds of 26.12.
-
-Checked on the 26.12 branch (2026-12-16):
-- cmake/sanitize.cmake: option (ENABLE_CFI "Enable Clang Control-Flow Integrity sanitizer (requires ENABLE_THINLTO)" OFF).
-  CMakeLists.txt: "All CFI checks, in trap mode: a violation executes an illegal instruction (SIGILL)": -fsanitize=cfi -fno-sanitize-recover=cfi -fsanitize-trap=cfi,
-  -fvisibility=hidden for C++, -fsanitize-cfi-icall-experimental-normalize-integers (so that indirect calls between C/C++ and Rust match; the Rust code is checked in the same link).
-  Requires ThinLTO, RelWithDebInfo, musl or GLIBC_COMPATIBILITY; incompatible with ENABLE_TESTS and ENABLE_OPENSSL_DYNAMIC.
-- cmake/cfi-ignorelist.txt exempts only LLVM TableGen, a build-time tool: "Code linked into `clickhouse` must be fixed instead."
-- system.build_options of the official 26.12.1.2858 build (aarch64): no -fsanitize=cfi in CXX_FLAGS (only -fsanitize=return -fsanitize-trap=return, new in 26.12);
-  the master build (27.1.1.1) has no CFI either. The pull request "Enable CFI by default in release builds" (#133736, Raúl Marín) is OPEN.
-- ci/workflows/weekly_cfi.py: WeeklyCFI, every Monday: builds with ENABLE_CFI + ENABLE_CFI_DIAGNOSTICS (reports instead of trapping) and runs integration and stress tests.
-  The last runs: Nov 30 success, Dec 7 failure, Dec 14 failure.
-- BTI: CXX_FLAGS of 26.12 have -mbranch-protection=standard and LINK_FLAGS -Wl,-z,bti-report=warning (26.11.1.2934: -mbranch-protection=pac-ret);
-  `llvm-readelf -n clickhouse` of 26.12 shows "aarch64 feature: BTI", the 26.11 binary has no such property.
-  #130510 (Nikita Taranov, Improvement): "AArch64 builds now use branch target identification (BTI) in addition to pointer authentication of return addresses:
-  an indirect call or jump can only land at the start of a function". Graviton 3/4/5 support it; the landing pads are hint instructions, so older CPUs still run the binary.
-
-From #132527 (Raúl Marín): "makes ENABLE_CFI build ClickHouse with every Clang CFI check (cfi-icall, cfi-vcall, cfi-nvcall, cfi-derived-cast, cfi-unrelated-cast, cfi-mfcall)
-and hidden visibility, for glibc release builds (with GLIBC_COMPATIBILITY) and musl builds, and fixes the violations it finds by patching the code rather than excluding it."
-Submodules with CFI fixes: llvm-project (libc++, libc++abi, libunwind, LLVM, XRay), musl (built with CFI), OpenSSL, protobuf, gRPC, Cap'n Proto, Arrow, SimSIMD, usearch,
-librdkafka, cyrus-sasl, libfiu, silk, AWS SDK. "Calls into JIT-compiled code are checked like KCFI does: each compiled function carries a hash of its type before its entry."
-"The fatal log says when the signal comes from a failed CFI check." Rust: #133681 (Groene AI), #136576 (Vortex FFI types), #134695.
-Changelog entries about CFI: 36 pull requests; 24 of them are about performance (#136996, #137043.., #140208.., #136986, #137040, #137088, #137084, #135984, #136007):
-e.g. typeid comparisons by address (isColumnConst grew from 8 to 37 instructions with cfi-nvcall), memcpy dispatch on ARM without an indirect call
-(formatDateTime 0.535 -> 0.463 s in the CFI build; 0.442 s without CFI), forced inlining in aggregation. No overall overhead number is published yet
-("the performance evaluation will come in later PRs") — do not quote one.
-Context: the same Clang CFI is used in Chrome (official Linux builds) and Android. Forward edges: CFI (software, all platforms) and BTI (hardware, ARM);
-backward edges (return addresses): PAC on ARM, since 26.11 (see "More hardening" in the 26.11 deck).
-
--->
-
-<p style="color: gray; font-size: 14pt; margin-top: 0.3em;">Developers: Raúl Marín, Nikita Taranov (BTI).</p>
 </section>
 
 <section class="slide">
