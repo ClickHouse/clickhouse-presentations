@@ -3068,7 +3068,7 @@ HTTPS was not tested here (plain HTTP to 127.0.0.1); "zstd, about 25x" and the l
 <p style="margin-top: -0.3em;">A native <b>clickhouse.exe</b> with clickhouse-local and clickhouse-client:</p>
 
 <p><code style="font-size: 14pt; line-height: 1.3;">C:\&gt; <b style="color: green;">curl.exe https://clickhouse.com/ | cmd</b>
-C:\&gt; .\clickhouse.exe local
+C:\&gt; clickhouse.exe
 </code></p>
 
 <p style="margin-top: 0.3em; line-height: 1.5;">&mdash; one self-contained file, 97 MB to download: no WSL, no Cygwin, no DLLs;
@@ -3103,6 +3103,8 @@ From the PRs and docs/resources/develop-contribute/build/build-cross-windows.mdx
 History: before this, the only way was WSL (the docs: "On Windows 10 or newer ... via WSL 2"); the issue "Windows support" is #2749 (2018).
 Changelog (Build/Testing/Packaging): #112824, #138138, #138243, #138158.
 The 🧪 is ours: the port is not behind a setting, but it is "unfinished and unsupported".
+The slide runs it as `clickhouse.exe`: without a subcommand the binary starts clickhouse-local (checked on Linux with 26.12.1.2858), and the Command Prompt
+looks for programs in the current directory. Not checked on Windows. PowerShell does not run programs from the current directory by name: there it is `.\clickhouse.exe`.
 
 -->
 
