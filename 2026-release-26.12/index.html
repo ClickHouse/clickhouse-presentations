@@ -709,7 +709,272 @@ Speed, the same server, the setting off and on (the machine was busy with other 
 <h2 style="color: white; -webkit-text-stroke: 1.5px black; paint-order: stroke fill;">Data Formats 🎄</h2>
 </section>
 
-<!-- TODO: section fragment 'integrations' is not ready yet -->
+<section class="slide">
+<h2>SQL Server, without ODBC 🧪</h2>
+
+<p style="margin-top: -0.3em;">The <b>mssql</b> table function and the <b>MSSQL</b> table engine:</p>
+
+<p><code style="font-size: 12pt; line-height: 1.3;">SET <b style="color: green;">enable_mssql</b> = 1;
+
+SELECT toy, sum(qty)
+FROM <b style="color: green;">mssql</b>('mssql:1433', 'workshop', 'gift_orders', 'santa', '***')
+WHERE country = 'NL' GROUP BY toy;
+
+INSERT INTO TABLE FUNCTION mssql(...) SELECT * FROM letters WHERE nice;
+SELECT * FROM mssql('mssql:1433', 'workshop', <b style="color: green;">query</b>('EXEC naughty_list 2026'), ...);
+</code></p>
+
+<p style="margin-top: 0.3em; line-height: 1.5;">&mdash; ClickHouse speaks the <b>TDS</b> protocol itself: no ODBC, no bridge;
+<br/>&mdash; conditions, LIMIT and the list of columns are pushed down;
+<br/>&mdash; INSERT is a bulk load: all the rows or none.</p>
+
+<!-- Demo (live: Microsoft SQL Server 2022 Developer Edition, RTM-CU28-GDR 16.0.4335.5, on Ubuntu 22.04; ClickHouse 26.12.1.2858).
+     SQL Server has no arm64 build: on the test machine (aarch64, kernel 7.0) Azure SQL Edge hangs at startup and the amd64 image crashes under
+     qemu-user, so SQL Server runs in an x86-64 VM under full emulation (qemu-system, TCG). Everything below was run against it,
+     but the timings mean nothing. The festive data is made up.
+     To bring it back: /home/ubuntu/rel2612/work/integrations/README.md (the VM disk with SQL Server and the `workshop` database is kept there).
+
+In SQL Server (database workshop):
+  CREATE TABLE dbo.gift_orders (id int NOT NULL PRIMARY KEY, child nvarchar(50) NOT NULL, country char(2) NOT NULL, toy varchar(40) NOT NULL,
+      qty smallint NOT NULL, price money NULL, ordered datetime2(3) NOT NULL, deliver_on date NOT NULL, wrapped bit NOT NULL, tracking uniqueidentifier NULL);  + 7 rows
+  CREATE PROCEDURE dbo.naughty_list @year int AS SELECT child, country, toy FROM dbo.gift_orders WHERE toy = 'coal' AND YEAR(ordered) = @year;
+  CREATE TABLE dbo.letters (child nvarchar(50) NOT NULL, country char(2) NOT NULL, wish nvarchar(200) NULL, nice bit NOT NULL, received datetime2(0) NULL);
+
+SELECT * FROM mssql('127.0.0.1:19451', 'workshop', 'gift_orders', 'sa', '...');
+  -- Code: 344. The `mssql` table function is experimental. Set the setting `enable_mssql` to enable it. (SUPPORT_IS_DISABLED)
+SET enable_mssql = 1;
+  -- Code: 454. Cannot verify the certificate of SQL Server at 127.0.0.1:19451: self-signed certificate. ...
+  -- (encryption is mandatory and the certificate is verified by default; a test server needs SETTINGS trust_server_certificate = 1)
+DESCRIBE mssql('127.0.0.1:19451', 'workshop', 'gift_orders', 'sa', '...', SETTINGS trust_server_certificate = 1);
+  -- id Int32, child String, country String, toy String, qty Int16, price Nullable(Decimal(19, 4)), ordered DateTime64(3, 'UTC'),
+  -- deliver_on Date32, wrapped Bool, tracking Nullable(UUID)
+SELECT toy, sum(qty) FROM mssql(...) WHERE country = 'NL' GROUP BY toy ORDER BY toy;          -- coal 1 / skates 1 / sled 2
+SELECT * FROM mssql('127.0.0.1:19451', 'workshop', query('EXEC naughty_list 2026'), 'sa', '...', SETTINGS trust_server_certificate = 1);   -- Noah NL coal
+  (nvarchar with Cyrillic, money, datetime2(3), uniqueidentifier and NULLs are read correctly: SELECT * returns all 7 rows as inserted)
+
+What SQL Server received (sys.dm_exec_query_stats + sys.dm_exec_sql_text; SQL Server shows simple statements auto-parameterized):
+  ... WHERE country = 'NL' GROUP BY toy              ->  SELECT TOP 0 "toy", "qty", "country" FROM "gift_orders"      (the description of the columns)
+                                                         (@1 varchar(8000))SELECT [toy],[qty],[country] FROM [gift_orders] WHERE [country]=@1
+  SELECT child FROM ... WHERE id > 2 LIMIT 2         ->  SELECT TOP (2) "child", "id" FROM "gift_orders" WHERE "id" > 2
+  ... WHERE id > 2 AND deliver_on = '2026-12-25' AND wrapped LIMIT 2
+                                                     ->  ... WHERE [id]>@1 AND [deliver_on]=@2     (a bit column is not a condition in Transact-SQL; no TOP, as a part of WHERE stays in ClickHouse)
+  ... WHERE price > 60 AND ordered >= '2026-12-06 00:00:00' AND toy LIKE 's%'   ->  ... WHERE [price]>@1     (LIKE and the rest are evaluated by ClickHouse)
+  SELECT count() FROM mssql(...)                     ->  SELECT "wrapped" FROM "gift_orders"       (one narrow column)
+  EXPLAIN shows the step ReadFromMSSQL with its output columns, but not the query text.
+  Strings: only = and IN are sent, as a pre-filter (the collation of the column usually ignores the case and trailing spaces), and LIMIT is not sent with them.
+
+INSERT INTO TABLE FUNCTION mssql('127.0.0.1:19451', 'workshop', 'letters', 'sa', '...', SETTINGS trust_server_certificate = 1)
+SELECT child, country, wish, nice, received FROM letters WHERE nice;      -- the letters that arrived through Pulsar (see the Pulsar slide): 5 rows
+CREATE NAMED COLLECTION workshop_mssql AS host = '127.0.0.1', port = 19451, database = 'workshop', user = 'sa', password = '...', trust_server_certificate = 1;
+CREATE TABLE gift_orders ENGINE = MSSQL(workshop_mssql, table = 'gift_orders');        -- the structure is inferred, see DESCRIBE above
+INSERT INTO gift_orders SELECT number + 100, 'Elf ' || number, 'NP', 'candy cane', 1, 0.5, now64(3), '2026-12-25', true, generateUUIDv4() FROM numbers(20000);
+SELECT count(), sum(qty) FROM gift_orders;     -- 20007  20009
+INSERT INTO gift_orders VALUES (999999, 'New', ...), (1, 'Dup', ...);
+  -- Code: 909. SQL Server at 127.0.0.1:19451 reported the error 2627 (severity 14, state 1): Violation of PRIMARY KEY constraint ... (MSSQL_ERROR)
+SELECT count() FROM gift_orders WHERE id = 999999;     -- 0: one bulk load (INSERT BULK) per INSERT query, all the rows or none
+SELECT * FROM mssql(workshop_mssql, query = 'SELECT country, COUNT(*) AS n, SUM(price * qty) AS total FROM dbo.gift_orders WHERE id < 100 GROUP BY country ORDER BY total DESC');
+
+From the PR (#136242): TDS 7.4 (SQL Server 2012 and newer), written from scratch by the published [MS-TDS] specification, in src/Core/MSSQL; SQL Server authentication only
+(no Kerberos / NTLM / Entra ID, no TDS 8.0 strict encryption, no named instances via SQL Server Browser); Azure SQL with its redirect is supported but was tested only
+with the test server. No dictionary source and no database engine yet. Types: everything except sql_variant.
+Before: SQL Server was reachable only through the `odbc` table function: clickhouse-odbc-bridge + unixODBC + a driver (msodbcsql or FreeTDS), or through the JDBC bridge.
+#138529: push down conditions with smalldatetime constants in 2079.
+
+-->
+
+<p style="color: gray; font-size: 14pt; margin-top: 0.3em;">Developer: Alexey Milovidov.</p>
+</section>
+
+<section class="slide">
+<h2>Oracle, without the Oracle client 🧪</h2>
+
+<p style="margin-top: -0.3em;">The <b>oracle</b> table function and the <b>Oracle</b> table engine:</p>
+
+<p><code style="font-size: 12pt; line-height: 1.3;">SET <b style="color: green;">enable_oracle</b> = 1;
+
+SELECT NAME, TOYS_MADE
+FROM <b style="color: green;">oracle</b>('oracle:1521', 'FREEPDB1', 'elves', 'santa', '***')
+WHERE HIRED &lt; '1900-01-01' AND TOYS_MADE &gt; 100000;
+
+<span style="color: gray;">-- Oracle gets: SELECT "NAME", "TOYS_MADE", "HIRED" FROM "ELVES"
+--              WHERE ("HIRED" &lt; '1900-01-01') AND ("TOYS_MADE" &gt; 100000)</span>
+</code></p>
+
+<p style="margin-top: 0.3em; line-height: 1.5;">&mdash; ClickHouse speaks the <b>Oracle Net</b> protocol itself:
+<br/>&emsp; no Oracle client libraries, no ODBC or JDBC bridges;
+<br/>&mdash; INSERT works too: 500&thinsp;000 rows into Oracle in 0.9 sec.</p>
+
+<!-- Demo (live: Oracle Database Free 23.26.4 "Oracle AI Database 26ai Free", Docker image gvenzl/oracle-free:23-slim-faststart, arm64;
+     ClickHouse 26.12.1.2858). The festive data is made up.
+
+In Oracle (user santa, pluggable database FREEPDB1):
+  CREATE TABLE elves (id NUMBER(10) PRIMARY KEY, name VARCHAR2(50) NOT NULL, workshop VARCHAR2(30), hired DATE NOT NULL,
+      toys_made NUMBER(10) NOT NULL, candy_per_day NUMBER(8,2), last_shift TIMESTAMP(3), notes CLOB);   + 6 rows
+  CREATE TABLE toys_made (elf_id NUMBER(10) NOT NULL, day DATE NOT NULL, toy VARCHAR2(40), qty NUMBER(6) NOT NULL);
+
+SELECT * FROM oracle('127.0.0.1:19452', 'FREEPDB1', 'ELVES', 'santa', '...');
+  -- Code: 344. The `oracle` table function is experimental. Set the setting `enable_oracle` to enable it. (SUPPORT_IS_DISABLED)
+SET enable_oracle = 1;
+DESCRIBE oracle('127.0.0.1:19452', 'FREEPDB1', 'elves', 'santa', '...');
+  -- ID Int64, NAME String, WORKSHOP Nullable(String), HIRED DateTime64(0, 'UTC'), TOYS_MADE Int64,
+  -- CANDY_PER_DAY Nullable(Decimal(8, 2)), LAST_SHIFT Nullable(DateTime64(3, 'UTC')), NOTES Nullable(String)
+  -- (the table name is case-insensitive as in Oracle; the column names are upper case and case-sensitive in ClickHouse)
+SELECT NAME, TOYS_MADE FROM oracle('127.0.0.1:19452', 'FREEPDB1', 'elves', 'santa', '...') WHERE HIRED < '1900-01-01' AND TOYS_MADE > 100000;
+  -- Alabaster Snowball 120500 / Shinny Upatree 2500000   (hired in 1823 and 1790: DATE is read as DateTime64, the old years are fine)
+
+What Oracle received (v$sql, as SYSTEM):
+  SELECT "NAME", "TOYS_MADE", "HIRED" FROM "ELVES" WHERE ("HIRED" < '1900-01-01') AND ("TOYS_MADE" > 100000)
+  ... WHERE WORKSHOP LIKE 'Toy%' AND ID < 5 LIMIT 5         ->  SELECT "NAME", "WORKSHOP", "ID" FROM "ELVES" WHERE "ID" < 5
+      (conditions on strings stay in ClickHouse: '' is NULL in Oracle, CHAR is blank-padded; LIMIT is not sent when a part of WHERE is not)
+  ... WHERE HIRED < '1900-01-01' AND ID IN (1, 2, 4) LIMIT 2  ->  ... WHERE ("HIRED" < '1900-01-01') AND ("ID" IN (1, 2, 4)) FETCH FIRST 2 ROWS ONLY
+  SELECT count() FROM oracle(...)                            ->  SELECT "CANDY_PER_DAY" FROM "ELVES"   (one column is read, not all)
+  EXPLAIN shows the step ReadFromOracle with the columns it outputs, but not the query text.
+
+CREATE NAMED COLLECTION north_pole_oracle AS host = '127.0.0.1', port = 19452, service_name = 'FREEPDB1', user = 'santa', password = '...';
+CREATE TABLE elves ENGINE = Oracle(north_pole_oracle, table = 'ELVES');     -- the structure is inferred, see DESCRIBE above
+INSERT INTO FUNCTION oracle('127.0.0.1:19452', 'FREEPDB1', 'ELVES', 'santa', '...') (ID, NAME, WORKSHOP, HIRED, TOYS_MADE, CANDY_PER_DAY)
+    VALUES (7, 'Jingle Bytes', 'Data Warehouse', '2016-06-15 00:00:00', 2612, 26.12);
+SELECT * FROM oracle('127.0.0.1:19452', 'FREEPDB1', query('SELECT workshop, COUNT(*) AS elves, SUM(toys_made) AS toys FROM elves GROUP BY workshop ORDER BY toys DESC'), 'santa', '...');
+  -- Toy Machines 2 3487654 / Sweet Treats 1 310000 / Naughty & Nice List 1 120500 / Workshop Security 1 40321 / Data Warehouse 1 2612 / Sleigh Maintenance 1 15
+
+INSERT INTO FUNCTION oracle(north_pole_oracle, table = 'TOYS_MADE')
+SELECT number % 7 + 1 AS ELF_ID, toDateTime64('2026-01-01 00:00:00', 0, 'UTC') + INTERVAL (number % 350) DAY AS DAY,
+       ['sled','teddy bear','train set','puzzle','telescope'][number % 5 + 1] AS TOY, number % 100 + 1 AS QTY FROM numbers(500000);
+  -- 0.865 sec (array binds in batches of insert_batch_size = 8192 rows, one transaction committed at the end)
+SELECT * FROM oracle(north_pole_oracle, query = 'SELECT COUNT(*) AS n, SUM(qty) AS s FROM toys_made');   -- 500000  25250000
+SELECT e.NAME, sum(t.QTY) AS toys FROM oracle(north_pole_oracle, table = 'TOYS_MADE') AS t JOIN elves AS e ON e.ID = t.ELF_ID
+WHERE t.DAY >= '2026-12-01' GROUP BY e.NAME ORDER BY toys DESC LIMIT 3;   -- Jingle Bytes 291312 / Wunorse Openslae 287028 / Sugarplum Mary 198492, 0.1 sec
+
+From the PR (#136192): the client is in src/Core/Oracle, written from scratch; "Oracle does not publish the protocol; the wire format follows the behaviour of the
+open-source thin drivers that Oracle publishes (python-oracledb and node-oracledb)". Protocol of Oracle Database 12.1+, only 23ai is tested. TLS (TCPS) with `secure = 1`.
+Not implemented: Native Network Encryption, Kerberos, wallets, JSON, XMLTYPE, object types, PL/SQL; no dictionary source and no database engine yet.
+Before: Oracle was reachable only through ODBC (clickhouse-odbc-bridge + an Oracle ODBC driver) or the JDBC bridge.
+#138946 (Lazizbek Ergashev): a query in query('...') can end with a comment or declare a function in its WITH clause.
+
+-->
+
+<p style="color: gray; font-size: 14pt; margin-top: 0.3em;">Developers: Alexey Milovidov, Lazizbek Ergashev.</p>
+</section>
+
+<section class="slide">
+<h2>BigQuery, in parallel 🧪</h2>
+
+<p style="margin-top: -0.5em;">The <b>bigquery</b> table function (since 26.8) read the rows as JSON,
+<br/>page by page. Now it can use the BigQuery <b>Storage Read API</b>:</p>
+
+<p><code style="font-size: 12pt; line-height: 1.3;">SELECT Type, count(), max(StarsCount)
+FROM bigquery('bigquery-public-data', 'deps_dev_v1', 'Projects',
+    billing_project = 'my-project', service_account_key = '...')
+WHERE SnapshotAt &gt;= '2026-11-30' GROUP BY Type
+SETTINGS <b style="color: green;">bigquery_use_storage_read_api</b> = 1;
+</code></p>
+
+<p style="margin-top: 0.2em; line-height: 1.4;">&mdash; Arrow record batches over gRPC, in parallel streams;
+<br/>&mdash; only the columns of the query; WHERE is sent to BigQuery.</p>
+
+<p style="margin-top: 0.1em;">Example: a public table with 905 million rows, three columns:
+<br/><b>REST API: <span style="color: red;">8 thousand</span> rows/sec.</b> &nbsp; <b>Storage Read API: <span style="color: green;">4.8 million</span> rows/sec.</b></p>
+
+<!-- Demo: NOT run against the real BigQuery (no GCP account on the test machine). The query on the slide is plausible syntax, not a tested one:
+     the table is the one of the PR's own measurement, and its columns Type, Name, StarsCount and SnapshotAt are named in the issue #125284
+     (selected_fields=["Type", "Name", "StarsCount"], row_restriction="SnapshotAt >= TIMESTAMP '2026-11-30'"). Run it once before showing it live.
+     "REST API" on the slide is the tabledata.list method, the only path before 26.12 and still the default.
+     The numbers on the slide are from the PR (#137565, "Verified against the real BigQuery on 2026-12-04"):
+       "bigquery-public-data.deps_dev_v1.Projects (905 million rows), three columns with a condition on SnapshotAt: 48.8 million rows in 10.1 s over 15 streams
+        (about 4.8 million rows per second), while tabledata.list reads 200,000 rows of the same columns in 24.0 s (about 8,300 rows per second)."
+       "chrome-ux-report.all.202510 with all of its 12 nested columns: 30,000 rows in 8.7 s over 16 streams, while tabledata.list reads 1,000 rows in 71.8 s."
+       "The measurements are of a debug build (with -O2) on one machine, so they show the order of magnitude."  -> re-test with a release build if possible.
+
+What WAS run live (26.12.1.2858): the ClickHouse side, against the mocks of the PR's integration test (tests/integration/test_storage_bigquery:
+bigquery_mock_server.py for the REST API and bigquery_storage_mock.py for the gRPC Storage Read API), with one more table of 4000 rows:
+
+SELECT toy, count(), round(avg(weight_kg), 2)
+FROM bigquery('test-project', 'test_dataset', 'gift_orders', base_url = 'http://127.0.0.1:19460', storage_api_url = 'http://127.0.0.1:19461', access_token = '...')
+WHERE country = 'NL' AND deliver_on = '2026-12-25' GROUP BY toy ORDER BY toy;                 -- robot 500 2.6   (tabledata.list)
+... SETTINGS bigquery_use_storage_read_api = 1;                                              -- robot 500 2.6   (the same result)
+  query_log: read_rows = 500 (of 4000: the filter is applied by the service), BigQueryStorageReadSessions = 1, BigQueryStorageReadStreams = 3,
+  BigQueryStorageReadEstimatedBytesScanned = 4000000. (Timings against a Python mock mean nothing: 43 s vs 0.13 s, the REST mock returns four rows per page.)
+EXPLAIN actions = 1 SELECT toy, count() FROM bigquery(...) WHERE country = 'NL' AND deliver_on = '2026-12-24' AND weight_kg > 3 AND letter LIKE '%good%'
+GROUP BY toy SETTINGS bigquery_use_storage_read_api = 1;
+  ReadFromBigQuery
+    Table: test-project.test_dataset.gift_orders
+    Selected fields: toy, country, deliver_on, weight_kg, letter
+    Row restriction: (`country` = 'NL') AND (`deliver_on` = DATE '2026-12-24') AND (`weight_kg` > CAST('3' AS FLOAT64))      (LIKE stays in ClickHouse)
+
+system.settings: bigquery_use_storage_read_api = 0 by default; bigquery_storage_read_api_filter_push_down = 1 by default.
+From the setting's description: the credentials need the permission bigquery.readsessions.create (role roles/bigquery.readSessionUser) on the billing project
+(`billing_project` argument); "The data read is billed to that project, while tabledata.list is free of charge"; INTERVAL and RANGE columns cannot be read.
+The number of streams is BigQuery's decision: at most max_threads are requested ("1 for a small table whatever is requested, 15 of the 16 requested for a large one").
+The stubs are generated from the bundled googleapis protos and the batches are decoded by the native Arrow IPC reader: neither the Arrow library nor google-cloud-cpp is used.
+The entry is in the "Experimental Feature" category of the changelog (hence the 🧪), although the setting has no enable_ gate.
+The bigquery table function and the BigQuery engine: 26.8 (#110166). The issue behind this change: #125284 "BigQuery is slow".
+Follow-ups in 26.12: #137974 (DATETIME columns declared with a non-UTC time zone), #137972 (count() over a table with RANGE/INTERVAL columns).
+
+-->
+
+<p style="color: gray; font-size: 14pt; margin-top: 0.3em;">Developer: Alexey Milovidov.</p>
+</section>
+
+<section class="slide">
+<h2>Table engine for Apache Pulsar 🧪</h2>
+
+<p><code style="font-size: 12pt; line-height: 1.3; margin-top: -0.3em;">SET <b style="color: green;">enable_pulsar</b> = 1;
+CREATE TABLE letters_queue (child String, country String, wish String, nice Bool)
+<b style="color: green;">ENGINE = Pulsar</b> SETTINGS
+    pulsar_service_url = 'pulsar://pulsar:6650',
+    pulsar_topic_list = 'letters-to-santa', pulsar_group_name = 'north-pole',
+    pulsar_format = 'JSONEachRow';
+
+CREATE MATERIALIZED VIEW letters_mv TO letters AS SELECT * FROM letters_queue;
+
+INSERT INTO letters_queue VALUES ('Emma', 'DE', 'a sled', true);  <span style="color: gray;">-- publishes</span>
+</code></p>
+
+<p style="margin-top: 0.3em; line-height: 1.5;">&mdash; a native client of the Pulsar binary protocol, without its own threads;
+<br/>&mdash; a message is acknowledged after its block is written: at least once;
+<br/>&mdash; requested in February 2019, delivered for Christmas 2026 🎁</p>
+
+<!-- Demo (live: Apache Pulsar 4.0.4 standalone in Docker, apachepulsar/pulsar:4.0.4; ClickHouse 26.12.1.2858):
+
+SET enable_pulsar = 1;      -- system.settings: enable_pulsar = 0 by default ("Allows creation of tables with the `Pulsar` table engine")
+CREATE TABLE letters_queue (child String, country String, wish String, nice Bool)
+ENGINE = Pulsar SETTINGS pulsar_service_url = 'pulsar://127.0.0.1:19453', pulsar_topic_list = 'letters-to-santa',
+    pulsar_group_name = 'north-pole', pulsar_format = 'JSONEachRow';
+CREATE TABLE letters (child String, country String, wish String, nice Bool, topic LowCardinality(String), received DateTime DEFAULT now())
+ENGINE = MergeTree ORDER BY (country, child);
+CREATE MATERIALIZED VIEW letters_mv TO letters AS SELECT child, country, wish, nice, _topic AS topic FROM letters_queue;
+INSERT INTO letters_queue VALUES ('Emma', 'DE', 'a sled', true), ('Liam', 'US', 'a telescope', true), ('Sofia', 'IT', 'a puppy', true), ('Noah', 'NL', 'coal?', false);
+SELECT * FROM letters ORDER BY child;      -- a few seconds later:
+  -- Emma DE a sled true persistent://public/default/letters-to-santa 2026-12-16 04:22:37 / Liam ... / Noah NL coal? false ... / Sofia ...
+Broker stats (http://127.0.0.1:19454/admin/v2/persistent/public/default/letters-to-santa/stats): msgInCounter 4, subscription north-pole: type Shared, backlog 0.
+Two more messages sent by the Python client (pulsar-client, producer.send(json)) arrive in `letters` as well: count() = 6.
+
+At least once:
+CREATE TABLE strict_queue (child String, nice Bool) ENGINE = Pulsar SETTINGS ..., pulsar_topic_list = 'nice-list', pulsar_group_name = 'strict', ...;
+CREATE TABLE nice_only (child String, nice Bool, CONSTRAINT c CHECK nice) ENGINE = MergeTree ORDER BY child;
+CREATE MATERIALIZED VIEW strict_mv TO nice_only AS SELECT * FROM strict_queue;
+INSERT INTO strict_queue VALUES ('Emma', true), ('Grinch', false);
+  -- the write fails (server log: "Constraint `c` for table integrations.nice_only is violated at row 2 ... while pushing to view"), nice_only is empty,
+  -- the subscription `strict` keeps backlog 2, unacked 2, and the batch is redelivered again and again
+ALTER TABLE nice_only DROP CONSTRAINT c;   -- ten seconds later: Emma true / Grinch false; backlog 0, unacked 0
+
+Direct SELECT (debugging): SELECT child, wish FROM letters_peek LIMIT 2 SETTINGS stream_like_engine_allow_direct_select = 1;   -- Emma  a sled
+  The same query again returns the same message: a direct SELECT does not acknowledge (table setting pulsar_commit_on_select = false by default),
+  so the subscription `elf-debug` keeps its backlog of 6. This is what "aborted reads leave unacknowledged messages available for redelivery" is about (#136743).
+
+Other settings: pulsar_num_consumers, pulsar_max_block_size, pulsar_skip_broken_messages, pulsar_handle_error_mode = 'stream' (_error, _raw_message),
+pulsar_subscription_initial_position = 'earliest' | 'latest'. Virtual columns: _topic, _ordering_key, _partition_key, _timestamp, _timestamp_ms.
+TLS: pulsar+ssl://. Partitioned topics and chunked messages are supported. INSERT works for a table with exactly one topic.
+
+History: issue #4226 "Add support for Apache Pulsar as a table engine" (2019-02-02, closed 2026-12-09). PR #64184 by Stepan Balayan (2024-05, on pulsar-client-cpp),
+continued in #133430. The library was evaluated and rejected ("an exception on its I/O thread terminates the whole process, there is a use-after-free on
+connection close reachable by an ordinary disconnect, and its bounds checks on bytes from the network are assert-only"), so the engine uses a native client
+of the binary protocol in src/Storages/Pulsar/Client (#133490, Groene AI): "The client runs no threads: all network I/O happens inside the calls of the engine".
+
+-->
+
+<p style="color: gray; font-size: 14pt; margin-top: 0.3em;">Developers: Stepan Balayan, Groene AI, Alexey Milovidov.</p>
+</section>
 
 <section class="slide">
 <h2>Reading and writing Excel files</h2>
