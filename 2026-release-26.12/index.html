@@ -459,125 +459,7 @@ The feature request is #6498 by Alexey Milovidov, August 2019. #135175 Groene AI
 <h2 style="color: white; -webkit-text-stroke: 1.5px black; paint-order: stroke fill;">Data Types And Codecs 🎁</h2>
 </section>
 
-<section class="slide">
-<h2>512-bit integers and decimals</h2>
-
-<p style="margin-top: -0.3em;"><b>Int512</b>, <b>UInt512</b> and <b>Decimal512</b>: Decimal(P, S) with up to <b>153</b> digits.</p>
-
-<p><code style="font-size: 11pt; line-height: 1.3;">SELECT bitNot(0::<b style="color: green;">UInt512</b>);   <span style="color: gray;">-- the largest: 2^512 - 1, 155 digits</span>
-
-<span style="color: gray;">134078079299425970995740249982058461274793658205923933777235614437217640300735
-46976801874298166903427690031858186486050853753882811946569946433649006084095</span>
-
-SELECT 1::<b style="color: green;">Decimal(153, 152)</b> / 3;   <span style="color: gray;">-- 0.3333333333333333333333333333333333333333333333333...</span>
-</code></p>
-
-<p style="margin-top: 0.3em; line-height: 1.5;">&mdash; arithmetic, comparisons, aggregation, sorting, JOIN, MergeTree keys;
-<br/>&mdash; Native, RowBinary, Parquet, ORC, Arrow, Avro, Protobuf, text formats;
-<br/>&mdash; UInt256 holds 57!, UInt512 holds <b>98!</b> &mdash; the number of routes
-<br/>&emsp; for Santa to visit 98 houses 🎅</p>
-
-<!-- Demo (26.12.1.2858):
-
-SELECT bitNot(0::UInt512);
-  -- 13407807929942597099574024998205846127479365820592393377723561443721764030073546976801874298166903427690031858186486050853753882811946569946433649006084095   (155 digits, 1.34e154)
-SELECT toInt512(bitShiftRight(bitNot(toUInt512(0)), 1)) AS imax, -imax - 1 AS imin;
-  --  6703903964971298549787012499102923063739682910296196688861780721860882015036773488400937149083451713845015929093243025426876941405973284973216824503042047   (154 digits, 6.7e153)
-  -- -6703903964971298549787012499102923063739682910296196688861780721860882015036773488400937149083451713845015929093243025426876941405973284973216824503042048
-SELECT toDecimal512(repeat('9', 153), 0) AS dmax, toTypeName(dmax);     -- 153 nines, Decimal(153, 0)
-SELECT CAST('1.5' AS Decimal(154, 76));   -- Code: 69. Wrong precision: it must be between 1 and 153, got 154   (10^154 does not fit into 511 bits)
-SELECT 1::Decimal(153, 152) / 3;          -- 0. and 152 threes
-SELECT toTypeName(toDecimal512(1, 10)), toTypeName(CAST(1 AS Decimal512(2)));   -- Decimal(153, 10)   Decimal(153, 2)
-SELECT bitNot(toUInt512(0)) + 1;          -- 0   (integers wrap, as the narrower ones do)
-
-Factorials (the largest that fits): UInt64 20!, UInt256 57!, UInt512 98!:
-SELECT arrayFold((acc, x) -> acc * x, range(1, 99), 1::UInt512);
-  -- 9426890448883247745626185743057242473809693764078951663494238777294707070023223798882976159207729119823605850588608460429412647567360000000000000000000000   (154 digits)
-  range(1, 100) wraps around (99! = 9.3e155 > 1.34e154); for UInt256: range(1, 58) is exact (57! = 4.05e76), range(1, 59) wraps.
-
-What works (all run on the test server):
-SELECT toUInt256(1) + toUInt512(1) AS s, toTypeName(s);        -- 2  UInt512
-SELECT intDiv(toInt512(-7), 2), toInt512(-7) % 3, abs(toInt512(-7)), toInt512(-5) / 2;   -- -3  -1  7 (UInt512)  -2.5 (Float64)
-SELECT bitAnd(toUInt512(255), 15), hex(toUInt512(255)), bitCount(bitNot(toUInt512(0))), gcd(toUInt512(12), toUInt512(18));   -- 15  FF  512  6
-CREATE TABLE types.sigs (sig UInt512, slot UInt64, fee Decimal(100, 18), delta Int512) ENGINE = MergeTree ORDER BY sig PARTITION BY sig % 4;
-INSERT INTO types.sigs SELECT reinterpretAsUInt512(reverse(SHA512(toString(number)))), number, toDecimal512(number, 18) / 7, toInt512(number) - 500000 FROM numbers(1000000);
-SELECT count(), uniqExact(sig), sum(fee), sum(delta), avg(delta), toTypeName(sum(fee)), toTypeName(sum(delta)) FROM types.sigs;
-  -- 1000000  1000000  71428499999.999999999999571429  -500000  -0.5  Decimal(153, 18)  Int512
-SELECT slot FROM types.sigs WHERE sig = reinterpretAsUInt512(reverse(SHA512('777')));   -- 777; EXPLAIN indexes = 1: Partition 1/4 parts, PrimaryKey 1/31 granules, binary search
-SELECT count() FROM types.sigs a JOIN types.sigs b ON a.sig = b.sig WHERE a.slot < 1000;   -- 1000
-SELECT sig % 10 AS k, count() FROM types.sigs GROUP BY k ORDER BY k;  SELECT DISTINCT delta ... ORDER BY delta;  ... WHERE sig IN (SELECT ...)   -- all work
-Parquet: written as FIXED_LEN_BYTE_ARRAY(64) for the integers (DESCRIBE shows FixedString(64)) and read back with an explicit structure
-  'sig UInt512, ..., delta Int512'; Decimal(100, 18) round-trips as a decimal. JSONEachRow, CSV, TSV: plain digits.
-Each value takes 64 bytes: byteSize(toUInt512(1)) = 64, also for Decimal512.
-Not supported (from the PR): CAST(x AS Decimal(153, 3)) from a 512-bit integer (use toDecimal512), avgWeighted, sparkbar, isProbablePrime,
-  the Delta codec, ranges of range_hashed dictionaries.
-
-History: Int128, Int256, UInt256 and Decimal256 (76 digits) appeared in 20.8 (September 2020, experimental) and became production-ready in 21.6.
-The request for Decimal512 is #82646 (2025-06): "the existing Decimal256 is not enough ... financial and Web3 analysis".
-The pull request #106702 was opened by Lyman (bytehalo-infra) in June 2026 and reworked on top of it by Alexey Milovidov (41 of 42 commits).
-
--->
-
-<p style="color: gray; font-size: 14pt; margin-top: 0.3em;">Developers: Lyman, Alexey Milovidov.</p>
-</section>
-
-<section class="slide">
-<h2>What needs 512 bits?</h2>
-
-<p style="margin-top: -0.3em;"><b>Hashes and signatures</b> &mdash; 64 bytes as one number:</p>
-
-<p style="margin-top: -0.5em;"><code style="font-size: 11pt; line-height: 1.3;">SELECT <b style="color: green;">reinterpretAsUInt512</b>(reverse(SHA512('Ho-ho-ho'))) AS h, hex(h);
-
-<span style="color: gray;">-- a transaction id in Solana is an Ed25519 signature: 64 bytes, 88 characters in base58</span>
-SELECT <b style="color: green;">reinterpretAsUInt512</b>(reverse(base58Decode('5VERv8NMvzbJMEkV8xnrLkEaWRt...'))) AS id;
-</code></p>
-
-<p><b>Money</b> &mdash; amounts in Ethereum are uint256, their products are not:</p>
-
-<p style="margin-top: -0.5em;"><code style="font-size: 11pt; line-height: 1.3;">SELECT bitNot(0::UInt256) AS x,   <span style="color: gray;">-- 2^256 - 1</span>
-       x * x,                     <span style="color: gray;">-- 1: wraps around</span>
-       x::<b style="color: green;">UInt512</b> * x;            <span style="color: gray;">-- 13407807929942597099574024998205846127479365820592...</span>
-
-SELECT toDecimal256('99999999999999999999999999999999999999.99', 2) AS amount,
-       amount * amount,                    <span style="color: gray;">-- wrong: -44365101041192845965331047...</span>
-       amount::<b style="color: green;">Decimal(153, 2)</b> * amount;   <span style="color: gray;">-- 99999999999999999999999999999999999999980...</span>
-</code></p>
-
-<p style="margin-top: 0.3em;">Smart contracts call <b>mulDiv</b> for it: a 512-bit intermediate product.</p>
-
-<!-- Demo (26.12.1.2858):
-
-SELECT reinterpretAsUInt512(reverse(SHA512('Ho-ho-ho'))) AS h, hex(h), hex(SHA512('Ho-ho-ho'));
-  -- hex(h) = hex(SHA512(...)) = 056895F690A08C1D2D7F24FEBA208BD109D5F91DF18A2252C894B94A41A5EA0AD267FC053E4D961983FCF9015A8E065E3FC8960ABB625841AB8F132EFA037112
-  SHA512 returns FixedString(64); reinterpretAs* is little-endian, so reverse() makes the number read like the hex of the digest
-  (and makes ORDER BY the number the same as ORDER BY the hex string). Functions that exist: toUInt512, toInt512, toDecimal512 and their
-  OrZero / OrNull / OrDefault variants, reinterpretAsUInt512, reinterpretAsInt512. There is no keccak512 function (keccak256, SHA512, SHA512_256, BLAKE3 exist).
-
-A Solana transaction id (the example signature from the Solana documentation), round trip:
-SELECT length(base58Decode('5VERv8NMvzbJMEkV8xnrLkEaWRtSz9CosKDYjCJjBRnbJLgp8uirBgmQpjKhoR4tjF3ZpRzrFmBV6UjKdiSZkQUW')) AS bytes,
-       reinterpretAsUInt512(reverse(base58Decode('5VERv8NMvzbJMEkV8xnrLkEaWRtSz9CosKDYjCJjBRnbJLgp8uirBgmQpjKhoR4tjF3ZpRzrFmBV6UjKdiSZkQUW'))) AS id,
-       hex(id), base58Encode(reverse(reinterpretAsString(id))) AS back FORMAT Vertical;
-  -- bytes: 64
-  -- id:    11753504714669949022475393065863372518510404026796759152780698608517536121716524306768709757361611186640324719806986236506008722476530398806488409212165135
-  -- hex:   E069EF2FBE487298F22FFECBED57A45DE555160D7152F1F9C3269CDE05E428FCAA5E622F727C45CBD5446AF507AE6394CAB8E3A4E0787289698822583B479C0F
-  -- back:  5VERv8NMvzbJMEkV8xnrLkEaWRtSz9CosKDYjCJjBRnbJLgp8uirBgmQpjKhoR4tjF3ZpRzrFmBV6UjKdiSZkQUW
-  A table with ORDER BY such a column and a point lookup by it are in the Demo comment of the previous slide (types.sigs).
-
-SELECT bitNot(0::UInt256) AS x, x * x AS wraps, x::UInt512 * x AS exact, toTypeName(wraps), toTypeName(exact) FORMAT Vertical;
-  -- x:     115792089237316195423570985008687907853269984665640564039457584007913129639935
-  -- wraps: 1   (UInt256)
-  -- exact: 13407807929942597099574024998205846127479365820592393377723561443721764030073315392623399665776056285720014482370779510884422601683867654778417822746804225   (UInt512)
-  This is why Solidity has mulDiv (a * b / c with a 512-bit intermediate product), e.g. FullMath.mulDiv in Uniswap v3.
-  Sums wrap too: sum of three values of 2^256 - 1 is ...933 as UInt256 and 347376267711948586270712955026063723559809953996921692118372752023739388919805 with sum(x::UInt512).
-
-SELECT toDecimal256('99999999999999999999999999999999999999.99', 2) AS amount, amount * amount AS p256, toTypeName(p256), amount::Decimal(153, 2) * amount AS p512, toTypeName(p512) FORMAT Vertical;
-  -- p256: -4436510104119284596533104750635238524526675111344733009135258283694400890.4703   Decimal(76, 4)    -- a wrong result, without an error (decimal_check_overflow = 1)
-  -- p512: 9999999999999999999999999999999999999998000000000000000000000000000000000000.0001  Decimal(153, 4)
-  Another one: toDecimal256('1234567890123456789012345678901234567890.123456789012345678', 18) squared is wrong as Decimal(76, 36)
-  and exact (1524157875323883675049535156256668194500838287337600975520286541713153482703427.831123554031397676527968299765279684) as Decimal(153, 36).
-
--->
-</section>
+<!-- TODO: section fragment 'types' is not ready yet -->
 
 <!-- TODO: section fragment 'codecs' is not ready yet -->
 
@@ -613,10 +495,370 @@ SELECT toDecimal256('99999999999999999999999999999999999999.99', 2) AS amount, a
 
 <!-- TODO: section fragment 'bonus' is not ready yet -->
 
-<!-- TODO: section fragment 'build' is not ready yet -->
+<section class="slide">
+<h2>ClickHouse on Windows 🧪</h2>
+
+<p style="margin-top: -0.3em;">A native <b>clickhouse.exe</b> with clickhouse-local and clickhouse-client:</p>
+
+<p><code style="font-size: 14pt; line-height: 1.3;">C:\&gt; <b style="color: green;">curl.exe https://clickhouse.com/ | cmd</b>
+C:\&gt; .\clickhouse.exe local
+</code></p>
+
+<p style="margin-top: 0.3em; line-height: 1.5;">&mdash; one self-contained file, 97 MB to download: no WSL, no Cygwin, no DLLs;
+<br/>&mdash; cross-compiled on Linux with Clang and mingw-w64, tested under Wine;
+<br/>&mdash; the install script is one file for two interpreters: <b>sh</b> and <b>cmd</b>.</p>
+
+<p style="margin-top: 0.3em;">Unfinished and unsupported. The server does not run on Windows.</p>
+
+<!-- Demo: NOT run. The test machine is aarch64 Linux, and an x86-64 PE binary needs an x86-64 host with Wine or Windows itself
+(the PR was developed the same way: "the development host is aarch64 and Wine on ARM ships no x86 emulator"; CI runs it under Wine).
+The batch part of the install script prints "Will download <URL> into clickhouse.exe" and "Successfully downloaded the ClickHouse binary, you can run it as: .\clickhouse.exe".
+
+What was checked on 2026-12-16:
+curl -sL https://clickhouse.com/        -> the install script (18449 bytes), docs/_includes/install/universal.sh. Its first 42 lines are a batch file for cmd
+    and, at the same time, a here-document for the POSIX shell (`:<<"::CMD"` ... `::CMD`); the first line is a label for cmd; the second line saves the rest
+    into %TEMP%\clickhouse-install.cmd with findstr and runs it. URL=https://builds.clickhouse.com/master/windows/clickhouse.exe
+https://builds.clickhouse.com/master/windows/clickhouse.exe -> HTTP 200, 97,246,552 bytes, `file`: "PE32+ executable for MS Windows 6.00 (console), x86-64";
+    it is a self-extracting executable, the program inside is 457,845,760 bytes (from the metadata at the end of the file).
+https://builds.clickhouse.com/26.12/windows/clickhouse.exe  -> HTTP 403: the binary is published for the master branch only
+    (the script: "The ClickHouse build for Windows is published for the 'master' branch only"). The code is in the 26.12 branch (merged Dec 6-8, the branch was cut on Dec 14).
+
+From the PRs and docs/resources/develop-contribute/build/build-cross-windows.mdx:
+- target x86_64-w64-windows-gnu (mingw-w64 headers and import libraries + Clang + LLD + our libc++/libunwind/compiler-rt), "a native PE, no emulation layer and no MSVC licence";
+  imports ADVAPI32, IPHLPAPI, KERNEL32, USER32, WS2_32, dbghelp, msvcrt — "Every import ships with Windows, so the binary is a single self-contained file".
+- requires a CPU with AVX2 (x86-64-v3); Windows 11 on ARM64 runs it under emulation; in Git Bash, MSYS2, Cygwin: `curl https://clickhouse.com/ | sh`.
+  In PowerShell it has to be curl.exe: `curl` is an alias of Invoke-WebRequest there.
+- Tried by hand on Windows Server 2022, Windows Server 2025 and Windows 11 on ARM64: the install script in Command Prompt, PowerShell, Git Bash and MSYS2;
+  `clickhouse.exe local` with queries from the command line and stdin, data from a pipe, local files and the url table function over HTTPS, and interactively;
+  `clickhouse.exe client` with one query to a remote server over TLS. "All of it worked, and nothing else has been tried." No test suite runs on Windows.
+- Not built: Keeper, the JIT, jemalloc, Rust libraries, libarchive (no archives), ENABLE_LIBRARIES=OFF (no HDFS, cloud storage SDKs and so on). No debug info (-g0).
+- The first run takes 2.3 to 2.9 s (decompression), later runs 0.1 s.
+History: before this, the only way was WSL (the docs: "On Windows 10 or newer ... via WSL 2"); the issue "Windows support" is #2749 (2018).
+Changelog (Build/Testing/Packaging): #112824, #138138, #138243, #138158.
+The 🧪 is ours: the port is not behind a setting, but it is "unfinished and unsupported".
+
+-->
+
+<p style="color: gray; font-size: 14pt; margin-top: 0.3em;">Developer: Alexey Milovidov.</p>
+</section>
+
+<section class="slide">
+<h2>Control flow integrity</h2>
+
+<p style="margin-top: -0.3em;"><b>Clang CFI</b> checks every virtual call, function pointer and cast at run time:
+<br/>a corrupted pointer stops the process instead of running someone's code.</p>
+
+<p>In 26.12, ClickHouse builds and runs with <b>all</b> CFI checks:</p>
+
+<p style="margin-top: -0.4em; line-height: 1.35;">&mdash; <b style="color: green;">-DENABLE_CFI=1</b>, for glibc and musl, x86-64 and ARM;
+<br/>&mdash; no exemptions: the violations are fixed in libc++, musl, OpenSSL, gRPC&hellip;
+<br/>&mdash; the Rust libraries and the JIT-compiled code are checked as well;
+<br/>&mdash; over 20 optimizations for the speed of the CFI build;
+<br/>&mdash; a weekly CI run. Next: CFI in the official builds.</p>
+
+<p style="margin-top: 0.3em;">Already in the official builds: <b>BTI</b> on ARM, next to PAC from 26.11.</p>
+
+<!-- Demo: nothing to run — CFI is a build option, and it is OFF in the official builds of 26.12.
+
+Checked on the 26.12 branch (2026-12-16):
+- cmake/sanitize.cmake: option (ENABLE_CFI "Enable Clang Control-Flow Integrity sanitizer (requires ENABLE_THINLTO)" OFF).
+  CMakeLists.txt: "All CFI checks, in trap mode: a violation executes an illegal instruction (SIGILL)": -fsanitize=cfi -fno-sanitize-recover=cfi -fsanitize-trap=cfi,
+  -fvisibility=hidden for C++, -fsanitize-cfi-icall-experimental-normalize-integers (so that indirect calls between C/C++ and Rust match; the Rust code is checked in the same link).
+  Requires ThinLTO, RelWithDebInfo, musl or GLIBC_COMPATIBILITY; incompatible with ENABLE_TESTS and ENABLE_OPENSSL_DYNAMIC.
+- cmake/cfi-ignorelist.txt exempts only LLVM TableGen, a build-time tool: "Code linked into `clickhouse` must be fixed instead."
+- system.build_options of the official 26.12.1.2858 build (aarch64): no -fsanitize=cfi in CXX_FLAGS (only -fsanitize=return -fsanitize-trap=return, new in 26.12);
+  the master build (27.1.1.1) has no CFI either. The pull request "Enable CFI by default in release builds" (#133736, Raúl Marín) is OPEN.
+- ci/workflows/weekly_cfi.py: WeeklyCFI, every Monday: builds with ENABLE_CFI + ENABLE_CFI_DIAGNOSTICS (reports instead of trapping) and runs integration and stress tests.
+  The last runs: Nov 30 success, Dec 7 failure, Dec 14 failure.
+- BTI: CXX_FLAGS of 26.12 have -mbranch-protection=standard and LINK_FLAGS -Wl,-z,bti-report=warning (26.11.1.2934: -mbranch-protection=pac-ret);
+  `llvm-readelf -n clickhouse` of 26.12 shows "aarch64 feature: BTI", the 26.11 binary has no such property.
+  #130510 (Nikita Taranov, Improvement): "AArch64 builds now use branch target identification (BTI) in addition to pointer authentication of return addresses:
+  an indirect call or jump can only land at the start of a function". Graviton 3/4/5 support it; the landing pads are hint instructions, so older CPUs still run the binary.
+
+From #132527 (Raúl Marín): "makes ENABLE_CFI build ClickHouse with every Clang CFI check (cfi-icall, cfi-vcall, cfi-nvcall, cfi-derived-cast, cfi-unrelated-cast, cfi-mfcall)
+and hidden visibility, for glibc release builds (with GLIBC_COMPATIBILITY) and musl builds, and fixes the violations it finds by patching the code rather than excluding it."
+Submodules with CFI fixes: llvm-project (libc++, libc++abi, libunwind, LLVM, XRay), musl (built with CFI), OpenSSL, protobuf, gRPC, Cap'n Proto, Arrow, SimSIMD, usearch,
+librdkafka, cyrus-sasl, libfiu, silk, AWS SDK. "Calls into JIT-compiled code are checked like KCFI does: each compiled function carries a hash of its type before its entry."
+"The fatal log says when the signal comes from a failed CFI check." Rust: #133681 (Groene AI), #136576 (Vortex FFI types), #134695.
+Changelog entries about CFI: 36 pull requests; 24 of them are about performance (#136996, #137043.., #140208.., #136986, #137040, #137088, #137084, #135984, #136007):
+e.g. typeid comparisons by address (isColumnConst grew from 8 to 37 instructions with cfi-nvcall), memcpy dispatch on ARM without an indirect call
+(formatDateTime 0.535 -> 0.463 s in the CFI build; 0.442 s without CFI), forced inlining in aggregation. No overall overhead number is published yet
+("the performance evaluation will come in later PRs") — do not quote one.
+Context: the same Clang CFI is used in Chrome (official Linux builds) and Android. Forward edges: CFI (software, all platforms) and BTI (hardware, ARM);
+backward edges (return addresses): PAC on ARM, since 26.11 (see "More hardening" in the 26.11 deck).
+
+-->
+
+<p style="color: gray; font-size: 14pt; margin-top: 0.3em;">Developers: Raúl Marín, Nikita Taranov (BTI).</p>
+</section>
+
+<section class="slide">
+<h2>Reproducible builds</h2>
+
+<p style="margin-top: -0.3em;">Build one commit twice: on another machine, in another directory,
+<br/>by another user, on another day. The binaries are <b>byte-identical</b>.</p>
+
+<p style="margin-top: -0.3em;"><code style="font-size: 12pt; line-height: 1.3;">$ sha256sum a/build/programs/clickhouse b/ci/tmp/build/programs/clickhouse
+<b style="color: green;">a39f649d100ef706</b>&hellip;  a/build/programs/clickhouse
+<b style="color: green;">a39f649d100ef706</b>&hellip;  b/ci/tmp/build/programs/clickhouse
+</code></p>
+
+<p style="margin-top: 0.3em; line-height: 1.5;">&mdash; no paths, user names, branch names or build times inside the binary;
+<br/>&mdash; fixed in Rust crate hashes, ThinLTO symbol names, generated files;
+<br/>&mdash; a nightly CI job builds one commit in two environments and compares.</p>
+
+<p style="margin-top: 0.3em;">So anyone can verify that the official binary matches the source code.</p>
+
+<!-- Demo: NOT run here (a release build of ClickHouse takes hours); the hashes on the slide are from the description of #134920:
+"I built the same commit from scratch twice: in <checkout A>/build, and in <checkout B>/ci/tmp/build at another path and another depth. Both used the release options ...
+ a39f649d100ef7068bef6c28bec69ae1d9efddc59dd02908d345118ae2cc57be  programs/clickhouse (with debug info)
+ 7a069eff6518cab124d20687189d82357cacba02a55b0026dcb0f5b2cd2c1671  programs/clickhouse-stripped
+ 1d227bd81ec6cafeeec0feeac09913581e6db9470998859348f5aee92e8e36cb  programs/self-extracting/clickhouse
+ Before this change, they differed in thousands of places."
+
+Checked on the servers:
+SELECT count() FROM system.build_options WHERE name = 'GIT_BRANCH';     -- 26.11.1.2934: 1 ('26.11'),  26.12.1.2858: 0  (79 rows -> 78 rows)
+SELECT value FROM system.build_options WHERE name = 'CXX_FLAGS';        -- 26.11: "... -isystem ./ci/tmp/build/contrib/musl-cmake/include ..."  (the CI path)
+                                                                        -- 26.12: "... -isystem ./build/contrib/musl-cmake/include ... -ffile-prefix-map=./build/="
+CI: ci/workflows/nightly_reproducible_build.py (NightlyReproducibleBuild, #135906): "two builds of the same commit, the second one in another Linux distribution,
+at another path, at another time and so on, must give byte-identical binaries"; both with the options of the official build, including PGO and BOLT, no compiler cache.
+The last 8 nightly runs (Dec 9-16) are green.
+
+What had to change (#134920): Rust — cargo hashed path packages by absolute path (the workspace root moved to contrib/Cargo.toml), trim-paths, absolute paths in RUSTFLAGS,
+git commands in build scripts (prqlc, cranelift); ThinLTO — clang writes the path of the source file into the module and names lambda types after the header path, which goes
+into the names of promoted symbols (a compiler launcher passes the sources through a link `.clickhouse-source`); generated files — krb5, OpenLDAP ($USER@host:pwd),
+google-cloud-cpp build_info, compiler-rt; GIT_BRANCH removed from system.build_options.
+#137540: the ClickStack and SQL console resources were embedded with `gzip`, which stores the file name and the modification time (= checkout time) — now `gzip -n`.
+#137782: the self-extracting executable saved the file mode, which depended on the umask of the build (one byte; and a build with umask 002 gave a group-writable binary).
+Context: the builds were already hermetic (the toolchain file, the sysroot and all libraries are in the repository; CMake probes of the build machine are forbidden,
+cmake/block_build_time_checks.cmake, #137538). An earlier step: "Reproducible builds for Rust" (#52395, Azat Khuzhin, 2023: cargo vendoring, no downloads during the build).
+The same compiler version is required, of course.
+
+-->
+
+<p style="color: gray; font-size: 14pt; margin-top: 0.3em;">Developer: Alexey Milovidov.</p>
+</section>
+
+<section class="slide">
+<h2>The binary is 18% smaller</h2>
+
+<img style="width: 100%; margin-top: -0.6em;" src="pictures/build_size.svg" alt="Size of the clickhouse binary for x86-64 by release: 901 MB in 26.11, 735 MB in 26.12"/>
+
+<p style="margin-top: -0.2em;">x86-64: <b><span style="color: red;">901</span> MB &rarr; <span style="color: green;">735</span> MB.</b> &nbsp; ARM: <b><span style="color: red;">848</span> MB &rarr; <span style="color: green;">728</span> MB.</b>
+<br/>With 134 new features inside. On x86-64, it is the smallest binary in a year.</p>
+
+<!-- Demo / measurement (2026-12-16):
+The size of the program inside the self-extracting executable https://builds.clickhouse.com/<branch>/<arch>/clickhouse (the latest build of every release branch),
+read from the metadata at the end of the file with HTTP Range requests (/home/ubuntu/rel2612/work/build/sfx_size.py); the file inside is `clickhouse-stripped`:
+no DWARF debug info, with the symbol table (.symtab + .strtab are about 190 MiB of it). Bytes:
+          amd64        aarch64     | download (self-extracting) amd64 / aarch64
+25.8   699,350,256  651,977,088
+25.9   695,931,800  650,158,672
+25.10  706,373,672  658,413,208
+25.11  701,906,232  655,532,248
+25.12  762,786,208  706,970,960
+26.1   753,988,544  697,372,640
+26.2   759,125,664  710,972,072
+26.3   805,827,448  749,566,672
+26.4   761,992,944  709,117,120
+26.5   781,843,304  732,929,840
+26.6   827,904,448  769,089,808
+26.7   769,620,688  720,564,856
+26.8   802,283,888  751,071,656
+26.9   842,928,736  793,537,168
+26.10  893,745,080  828,177,704
+26.11  900,500,704  848,479,232    | 230,447,862 / 211,625,469
+26.12  734,892,696  728,132,672    | 205,051,754 / 191,808,147
+master 748,068,824  740,389,184    (27.1.1.1)
+x86-64: -165.6 MB, -18.4%. aarch64: -120.3 MB, -14.2%. MB = 10^6 bytes (901 MB = 859 MiB, 735 MB = 701 MiB).
+Cross-check with the local files: /home/ubuntu/rel2612/bin/clickhouse-2612 (26.12.1.2858, aarch64) is 728,132,672 bytes, clickhouse-2611 (26.11.1.2934) is 847,834,616 bytes;
+both "static-pie linked, not stripped" (they have .symtab). Sections, 26.11 -> 26.12 (aarch64): .text 435.0 -> 366.3 MiB, .rodata 85.5 -> 62.0 MiB,
+.eh_frame 30.4 -> 27.1 MiB, .symtab + .strtab 205.0 -> 188.8 MiB.
+The chart: pictures/build_size.svg, made by /home/ubuntu/rel2612/work/build/make_chart.py (x86-64 only; the values of old branches are their latest patch releases).
+"134 new features" is the number of the stats slide — keep in sync with it.
+
+-->
+</section>
+
+<section class="slide">
+<h2>Where did 166 MB go?</h2>
+
+<p style="margin-top: -0.3em; line-height: 1.5;">&mdash; identical functions are merged: <b>26 MB</b> on x86-64, + 4 MB with <b>--icf=all</b>;
+<br/>&mdash; ICU data: only the parts that ClickHouse reads &mdash; <b>18 MB</b>;
+<br/>&mdash; arithmetic functions: 3 times less code &mdash; <b>14 MB</b>;
+<br/>&mdash; comparison functions: 6 times less code &mdash; <b>12 MB</b>;
+<br/>&mdash; formatting of log and exception messages &mdash; <b>10 MB</b>;
+<br/>&mdash; LLVM without the parts that the JIT never runs &mdash; <b>7.5 MB</b>;
+<br/>&mdash; the embedded Web UI is stored compressed &mdash; <b>4 MB</b>;
+<br/>&mdash; and 20 more changes of 0.4 to 3 MB each.</p>
+
+<p style="margin-top: 0.3em;">The loops stay the same; the code repeated for every pair of types is shared.</p>
+
+<!-- Sources (changelog of 26.12, all by Alexey Milovidov unless noted; the units are as in the changelog, MiB and MB mixed — the slide says MB for all):
+#137356, #137928, #138041: "Release builds on x86-64 merge functions with identical optimized code, including functions with exception tables that the linker does not fold,
+  making the binary about 26 MB smaller. This optimization is disabled on AArch64 pending a linker fix." (LLVM MergeFunctions in the ThinLTO backend; this is why x86-64 shrank more.)
+#135164, #135330: "linked with --icf=all: identical functions are folded even when their address is taken. It is about 4 MiB smaller." (checked: LINK_FLAGS --icf=safe -> --icf=all)
+#134337: "The ICU data embedded into the binary is filtered to the parts that ClickHouse reads ... 18 MiB smaller."
+#136741: "The code of the arithmetic functions takes three times less space, which makes the binary about 14 MB smaller: the code that was repeated for every pair of
+  argument types is now shared, and the loops of the operations remain the same."
+#136757: "The code of the comparison functions takes six times less space ... about 12 MB smaller".
+#137106: "about 10 MiB (1.4%) by sharing code that formats log and exception messages. Writing to the log also uses slightly less CPU."
+#135137 + #139203: LLVM without GlobalISel, FastISel, debug info writers, the assembly printer and parser (4 MiB) and without the optimization passes that the JIT never runs (3.5 MiB).
+#137600: Web UI, SQL Console and ClickStack resources stored with zstd: 4 MiB; "/play takes 281 KB on the wire instead of 394 KB".
+The 20 smaller ones: JIT compilation code 3 MB (#137345), distance functions 2.5 MB (#136813), gRPC xDS/RLS 2.4 MiB (#134336), NumericIndexedVector 2.3 MB (#137128),
+  quantiles 2.3 MB (#137249), array functions 2 MB (#137391), the Chinese tokenizer model 2 MiB (#137604), GROUP BY / LIMIT BY method pairs 2 MB (#137779),
+  type conversions 1.5 MB (#137235), system logs 1.4 MB (#137917), rounding 1.1 MB (#137183), arraySort 1.1 MB (#137590), arrayLevenshteinDistanceWeighted 1 MB (#137211),
+  dictionary lookups 1 MB (#137925, and 1.5 to 2.5 times less CPU), top-K aggregation 1 MB (#137930), arrayElement 0.9 MB (#137077, and up to 18% faster),
+  date arithmetic 0.8 MB (#137049, and about 20% faster), range_hashed 0.5 MB (#137956), hash functions 0.43 MB (#137281), dictionaries 0.4 MB (#137219).
+  The listed changes add up to about 125 MB; the rest of the 166 MB (x86-64, latest 26.11 build vs latest 26.12 build) is not attributed in the changelog.
+An optional line for the slide, cut for brevity: "Also gone: librdkafka, libhdfs3, the MongoDB drivers, zlib-ng, liblzma, expat."
+  Libraries replaced by code in ClickHouse in 26.12 (Backward Incompatible / Performance entries): librdkafka (#129710 János Benjamin Antal, #140682: "The Kafka table engine
+  no longer uses the librdkafka library"), libhdfs3 (#135861 Raúl Marín, #140683: "its own HDFS client instead of libhdfs3"), mongo-c-driver and mongo-cxx-driver (#135858, #133662),
+  zlib-ng and libdeflate (#135557), liblzma (#135406), expat (#140702).
+  system.build_options: USE_RDKAFKA, USE_LIBDEFLATE, USE_AMQPCPP, USE_CAPNP, USE_ARROW_LIBRARY are gone in 26.12. Their individual effect on the size was not measured.
+Not about the shipped binary: #134644 (Groene AI) — unstripped builds without debug info are 28% smaller.
+
+-->
+
+<p style="color: gray; font-size: 14pt; margin-top: 0.3em;">Developer: Alexey Milovidov.</p>
+</section>
+
+<section class="slide">
+<h2>29 third-party libraries removed</h2>
+
+<p style="margin-top: -0.3em;">Git submodules of ClickHouse: &nbsp; <b>26.11: <span style="color: red;">159</span>.</b> &nbsp; <b>26.12: <span style="color: green;">131</span>.</b></p>
+
+<p style="margin-top: 0.3em;">Replaced by small implementations inside ClickHouse:</p>
+
+<p style="line-height: 1.4; margin-top: -0.4em;">&mdash; <b>Kafka</b> (librdkafka), <b>MySQL</b> (mariadb-connector-c), <b>MongoDB</b>,
+<br/>&emsp; <b>HDFS</b> (libhdfs3), <b>RabbitMQ</b> (AMQP-CPP), <b>NATS</b>, <b>Redis</b>;
+<br/>&mdash; <b>gzip</b> (zlib-ng, libdeflate), <b>xz</b> (liblzma), <b>CapnProto</b>;
+<br/>&mdash; the line editor (replxx), the XML parser (expat), bcrypt, sqids, &hellip;</p>
+
+<p style="margin-top: 0.3em; line-height: 1.4;">Memory is tracked, queries can be cancelled, errors are exceptions.
+<br/>Less code to audit, a smaller binary.</p>
+
+<!-- Not in the author's list: an extra slide (cut freely). The theme of the release visible across the changelog.
+
+Counted from .gitmodules of the release branches (gh api repos/ClickHouse/ClickHouse/contents/.gitmodules?ref=BRANCH, lines "[submodule"):
+26.3: 129, 26.8: 140, 26.10: 158, 26.11: 159, 26.12: 131.
+Removed between 26.11 and 26.12 (29): AMQP-CPP, SHA3IUF, capnproto, cppkafka, cyrus-sasl, ipcrypt2, isa-l, lemmagen-c, libbcrypt, libcotp, libcpuid,
+libdeflate, libgsasl, libhdfs3, librdkafka, libuv, mapbox-geometry, mariadb-connector-c, minizip-ng, mongo-c-driver, mongo-cxx-driver, nats-io, replxx,
+sqids-cpp, wagyu, wordnet-blast, xsimd, xz, zlib-ng.   Added (1): misa77.
+
+Changelog entries of 26.12:
+Kafka: "no longer uses the librdkafka library: it works through a Kafka client implemented in ClickHouse, which has no threads and no queues of its own,
+  so the memory is tracked, queries can be cancelled, and errors are reported as ClickHouse exceptions" (#129710, János Benjamin Antal). Backward incompatible:
+  brokers must be Apache Kafka 0.11+; topic patterns, cooperative-sticky, the idempotent producer and transactions, Java keystores are refused with an explicit error.
+MySQL: "a client implemented inside ClickHouse instead of the mariadb-connector-c library" (#135857, Alexey Milovidov).
+MongoDB: "a client implemented in ClickHouse instead of the mongo-c-driver and mongo-cxx-driver libraries" (#135858, Alexey Milovidov; #133662).
+HDFS: "its own HDFS client instead of libhdfs3 ... The libhdfs3, libgsasl and isa-l dependencies and the NASM and Yasm build requirements are removed" (#135861, Raúl Marín).
+RabbitMQ: "its own simple synchronous implementation of the AMQP protocol instead of the AMQP-CPP library" (#135148). NATS: the same instead of nats.c (#135167).
+Redis: "a built-in minimal implementation of the Redis protocol instead of the Poco::Redis library" (#136344, Konstantin Bogdanov).
+gzip/deflate: "built-in implementations instead of zlib-ng and libdeflate" (#135557). LZMA: "implemented in ClickHouse instead of using the liblzma library" (#135406).
+CapnProto: "Removed the capnproto library ... now implemented in ClickHouse itself (the parser of the schema language, the reader and the writer of messages)
+  and is available in every build" (#140181).
+Line editor: "now built into ClickHouse, replacing the replxx library" (#138015). XML: "The vendored expat library is replaced with an XML parser in the
+  ClickHouse source tree" (#140702; expat was vendored inside Poco, not a submodule).
+bcrypt: built-in, libbcrypt removed (#136340). keccak256 with OpenSSL, SHA3IUF removed (#136335). TOTP with OpenSSL HMAC, libcotp removed (#136336).
+ipcrypt on top of OpenSSL, ipcrypt2 removed (#136338). libcpuid: unused, removed (#136331). sqidEncode/sqidDecode: 15-27x and 1.5x faster without sqids-cpp (#139984, Raúl Marín).
+lemmatize: lemmagen-c replaced by a small built-in implementation (#135519). MVTEncodeGeom repairs polygons without wagyu / mapbox-geometry (changelog: "works in builds
+  without the contrib libraries", up to 100 times faster on large polygons). synonyms + wordnet-blast: removed (#135523).
+Also in 26.12: "The Apache Arrow C++ library and parquet-cpp are no longer built or linked" (#131773, #131763, #135153; the xsimd submodule is removed) —
+  Parquet, Arrow, ArrowStream, Vortex, Arrow Flight, Hive and DeltaLake use native implementations.
+And the new integrations of this release were written without client libraries from the start: MSSQL (TDS), Oracle (Oracle Net), Pulsar.
+
+-->
+
+<p style="color: gray; font-size: 14pt; margin-top: 0.3em;">Developers: Alexey Milovidov, Konstantin Bogdanov, Raúl Marín, János Benjamin Antal.</p>
+</section>
 
 
-<!-- TODO: section fragment 'closing' is not ready yet -->
+<section class="slide" style="background: url(pictures/wing.jpg); background-size: cover;">
+<h2>Meetups</h2>
+<p style="line-height: 1.3; margin-top: -2.2em; font-size: 18pt;">
+<br/><span class="hilite">&mdash; 🇺🇸 Salt Lake City: Holiday House at the zoo, Dec 17 🎄</span>
+<br/><span class="hilite">&mdash; 🌍 Good Work Hackathon, online: Jan 4 &ndash; Feb 5</span>
+<br/><span class="hilite">&mdash; 🇦🇪 Dubai: AI Builders and Databases, Jan 14</span>
+<br/><span class="hilite">&mdash; 🇺🇸 Bellevue: the first meetup in the city, Jan 19</span>
+<br/><span class="hilite">&mdash; 🇺🇸 San Francisco: Langfuse Training, Jan 20 &nbsp;·&nbsp; Meetup, Jan 21</span>
+<br/><span class="hilite">&mdash; 🇫🇷 Paris: Demo Night with Langfuse, Jan 21</span>
+<br/><span class="hilite">&mdash; 🇳🇱 Amsterdam: Scaling Data Systems, Jan 26</span>
+<br/><span class="hilite">&mdash; 🇺🇸 Boston, Jan 26 &nbsp;·&nbsp; 🇺🇸 New York @ Modal, Jan 28</span>
+<br/><span class="hilite">&mdash; 🇬🇧 London: AI Builders and Databases, Jan 28</span>
+<br/><span class="hilite">&mdash; 🇧🇷 Curitiba: the first meetup in the city, Jan 28</span>
+</p>
+</section>
+<!-- From the Luma calendar "ClickHouse Events" (https://luma.com/clickhouse-events, api.lu.ma/calendar/get-items?period=future, 17 future entries) and
+     https://clickhouse.com/company/events on 2026-12-16: in-person events after the call (Dec 17), dates in the local time of the event.
+     Salt Lake City: Holiday House, Dec 17, 5 PM MST, Utah's Hogle Zoo, hosted by ClickHouse + Langfuse (only on the events page; it is in the evening of the call day).
+     Good Work Hackathon (luma.com/clickh-j96d, registration at cerebralvalley.ai/e/goodwork-hackathon): "Five-week online build: kick off with a livestream and AMA on Jan 4,
+       then build from anywhere until Feb 5"; ClickHouse + AWS + Langfuse; "something that solves a real problem for people outside tech". It is online — the only line
+       without a country flag; remove it if the slide should list in-person events only.
+     Dubai Jan 14 (luma.com/clickh-35zf), Bellevue Jan 19 ("our first Bellevue meetup", clickh-xsfr), San Francisco: "Hands-on training: Agent Observability with Langfuse"
+     Jan 20 (rw5088ly) and "San Francisco Data Engineering Meetup with ClickHouse" Jan 21 (sjlte6rf, CANOPY Jackson Square), Paris Jan 21 ("Build it. Trace it. Ship it.
+     a Demo Night with Langfuse", clickh-1tj5 — the same link was listed for Nov 17 in the README, so it was moved), Amsterdam Jan 26 ("Scaling Data Systems Amsterdam —
+     a meetup with ClickHouse", clickh-bom3), Boston Jan 26 (c3coavvj), London Jan 28 (clickh-9wm2), Curitiba Jan 28 ("Primeiro Meetup ClickHouse em Curitiba", clickh-0x14),
+     New York Jan 28 ("New York Data Engineering Meetup with ClickHouse @ Modal", 5skuoir5).
+     Not on the slide: the events of the call day that start before the call — London "kickoff(): hack, demo, play FC27 at Fulham's Craven Cottage" (Dec 17, 13:00)
+     and Bangkok "[Partner Event] Monthly NØTWORKING December" (Dec 17, 18:00 local = 11:00 UTC); virtual trainings (ClickHouse Fundamentals Dec 17, Dec 22, Jan 6;
+     "Building and Improving Voice AI Agents with Langfuse" Jan 28); "Save the Date - Rows & Columns" (fall of 2027, date and location not announced).
+     The "Upcoming meetups" list of the ClickHouse/ClickHouse README ends on Dec 17 (kickoff() in London).
+     No upcoming "Open House" events are listed (the Open House category of the events page shows nothing upcoming; clickhouse.com/openhouse redirects to Munich, Oct 6, 2026),
+     so there is no Open House slide (openhouse_tour.jpg is copied but unused). -->
+
+<section class="slide">
+<h2>Reading Corner 📖</h2>
+
+<a href="https://clickhouse.com/blog/how-well-is-clickhouse-tested"><img style="float: right; width: 20%; margin-right: -2em; image-rendering: pixelated; margin-top: 2.2em;" src="pictures/qr_tested.png" alt="QR: clickhouse.com/blog/how-well-is-clickhouse-tested"/></a>
+
+<p><a href="https://clickhouse.com/blog/">https://clickhouse.com/blog/</a></p>
+
+<p style="line-height: 1.4; margin-right: -4em;">
+&mdash; How well is ClickHouse tested?
+<br/>&mdash; ClickHouse raises $500 million Series E
+<br/>&mdash; clickhousectl 1.0: how agents get cloud access
+<br/>&mdash; Horizontal autoscaling in ClickHouse Cloud
+<br/>&mdash; Exactly-once ingestion in Kafka ClickPipes
+<br/>&mdash; Follow the WAL: Postgres to analytics
+<br/>&mdash; Postgres synchronous replication without the 3x cost
+<br/>&mdash; Is the observability UI dead? With Kelsey Hightower
+<br/>&mdash; 1.05 trillion sensor readings at Tractian
+</p>
+</section>
+<!-- Posts of 2026-11-24 .. 2026-12-15 from https://clickhouse.com/blog (the RSS feed https://clickhouse.com/rss.xml, 28 posts in the period) — the author names the must-haves.
+     The QR code leads to "How well is ClickHouse tested?": it is the engineering post about the ClickHouse core in this period (as "Meet GroeneAI" was last time).
+     The alternative is the Series E announcement, the biggest news — regenerate with python qrcode (box_size=8, border=2) if preferred.
+     URLs (all return 200 on 2026-12-16):
+     https://clickhouse.com/blog/how-well-is-clickhouse-tested (Nov 25; Alexey Bakharev, James Cunningham: "A deep dive into how ClickHouse measures and improves test coverage
+       with LLVM instrumentation, per-test data, targeted CI, and AI-generated tests")
+     https://clickhouse.com/blog/clickhouse-raises-500-million-series-e (Dec 14: "$500 million Series E led by Goldman Sachs ... Round values the company at $25 billion")
+     https://clickhouse.com/blog/clickhousectl-1-0-agent-permission-negotiation (Dec 11; Al Brown: "clickhousectl 1.0: rethinking how agents get cloud access")
+     https://clickhouse.com/blog/horizontal-autoscaling-in-clickhouse-cloud (Dec 15; Sacheendra Talluri, Ashwath Singh: generally available)
+     https://clickhouse.com/blog/a-deep-dive-into-exactly-once-ingestion-in-kafka-clickpipes (Dec 15; Geoff Genz)
+     https://clickhouse.com/blog/follow-the-wal-postgres-to-analytics (Dec 3; Lionel Palacin, Gülçin Yıldırım Jelínek: "... on ClickHouse, Snowflake and Databricks")
+     https://clickhouse.com/blog/why-postgres-synchronous-replication-doesnt-have-to-cost-3x (Dec 9; Andrey Chudnovskiy, Gülçin Yıldırım Jelínek)
+     https://clickhouse.com/blog/is-the-observability-ui-dead-kelsey-hightower (Dec 13; Tyler Hannan)
+     https://clickhouse.com/blog/tractian-trillion-sensor-readings-clickhouse-cloud (Dec 9: "How Tractian runs 1.05 trillion sensor readings ... on ClickHouse Cloud")
+     Other candidates: "ClickHouse release 26.11" (Dec 4, /blog/clickhouse-release-26-11), "Your agents don't care that you're a batch shop" (Nov 24, Jake Vernon),
+     "Is it over for generic observability UIs?" (Dec 13, Mike Shi), "In the era of vibe coding, what's the point of software?" (Dec 4, Mike Shi),
+     "How we built an AI agent you can trust with your production tables" (Nov 30, Amy Chen; Schema Advisor), "ClickHouse announcements at AWS re:Invent 2026" (Dec 2),
+     "Hints and hazards: pg_plan_advice in PG19" (Nov 25, Colton Shepard), "PostgreSQL 19 on ClickHouse Managed Postgres, from day one" (Nov 24),
+     "What is ClickHouse Security? A technical overview of the agentic SIEM" (Nov 24, Kira Furuichi), "What's new in ClickStack - November" (Dec 7),
+     "What's new in the ClickHouse Grafana plugin 4.25" (Dec 9, Alex Fedotyev), "How Genentech scales cancer target evaluation with AI agents" (Dec 2),
+     "Catching Postgres cliffs early with PostgresAI" (Dec 10), "Self-service AWS PrivateLink for ClickHouse Managed Postgres" (Dec 15),
+     user stories: Profound (Dec 9), epilot (Dec 8), Petra Security (Dec 3), Atlys (Dec 3); "Durable and auditable workflows with DBOS" (Nov 24). -->
+
+
+<section class="slide snow" style="background: url(pictures/back10.jpg); background-size: cover; background-position: right; text-shadow: black 0 0 5px;">
+<h2 style="color: white; margin-left: 0em;">Q&amp;A</h2>
+</section>
+
+<!--
+<section class="slide" style="background: black; padding: 0;">
+<iframe style="width: 100%; height: 100%; position: absolute; top: 0; left: 0;" src="https://www.youtube.com/embed/VIDEO_ID" frameborder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen></iframe>
+</section>
+-->
 
     <div class="progress"></div>
     <script src="https://presentations.clickhouse.com/shower/shower.js"></script>
