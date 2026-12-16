@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <title>ClickHouse: Release 26.12 Call</title>
+    <meta charset="utf-8">
+    <meta http-equiv="x-ua-compatible" content="ie=edge">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta property="og:image" content="pictures/preview.jpg">
+    <meta property="og:title" content="ClickHouse: Release 26.12 Call">
+    <meta property="og:type" content="website">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:image" content="pictures/preview.jpg">
+    <link rel="stylesheet" href="https://presentations.clickhouse.com/shower/themes/clickhouse/styles/styles.css">
+
+    <style>
+        code { display: block; white-space: pre; background-color: #EEE; }
+        p.cloud { text-align: center; line-height: 1.6; font-size: 12pt; }
+        p.cloud span { color: gray; padding: 0 20px 0 20px; white-space: nowrap; }
+        .hilite { background: rgba(255, 255, 255, 80%); padding: 5px; }
+        .slide table tr:not(:last-of-type)>* { background: none; }
+        .zoomable { cursor: zoom-in; }
+        .zoomable.zoomed { position: fixed; left: 0; top: 0; width: 100% !important; height: 100%; object-fit: contain; background: #000; z-index: 50; cursor: zoom-out; }
+
+        /* Christmas decorations. Delete this block to get the usual look.
+           1. A garland of lights along the top edge of every text slide (the slides without a style attribute). */
+        .slide:not([style])::before {
+            content: ''; position: absolute; left: 0; top: 0; width: 100%; height: 16px; pointer-events: none;
+            background:
+                radial-gradient(circle at 10px 9px, #e53935 0 4.5px, transparent 5.5px) 0 0 / 96px 16px,
+                radial-gradient(circle at 34px 11px, #43a047 0 4.5px, transparent 5.5px) 0 0 / 96px 16px,
+                radial-gradient(circle at 58px 9px, #fbc02d 0 4.5px, transparent 5.5px) 0 0 / 96px 16px,
+                radial-gradient(circle at 82px 11px, #1e88e5 0 4.5px, transparent 5.5px) 0 0 / 96px 16px,
+                linear-gradient(#2e7d32, #2e7d32) 0 3px / 100% 1.5px no-repeat;
+        }
+        .shower.full .slide.active:not([style])::before { animation: twinkle 2.4s ease-in-out infinite; }
+        @keyframes twinkle { 50% { opacity: 0.55; } }
+        /* 2. A gift tag in the top right corner of every text slide. */
+        .slide:not([style])::after { content: '🎁'; position: absolute; right: 22px; top: 22px; font-size: 30px; line-height: 1; pointer-events: none; }
+        .slide:not([style]):nth-of-type(7n+1)::after { content: '🍬'; }
+        .slide:not([style]):nth-of-type(7n+2)::after { content: '🎄'; }
+        .slide:not([style]):nth-of-type(7n+3)::after { content: '⛄'; }
+        .slide:not([style]):nth-of-type(7n+4)::after { content: '🛷'; }
+        .slide:not([style]):nth-of-type(7n+5)::after { content: '🎅'; }
+        .slide:not([style]):nth-of-type(7n+6)::after { content: '🍭'; }
+        /* 3. Snow over the photo slides (class "snow"); it falls only on the slide that is shown. */
+        .slide.snow::after {
+            content: ''; position: absolute; left: 0; top: -576px; width: 100%; height: 1152px; pointer-events: none;
+            background:
+                radial-gradient(circle at 30px 40px, #fff 0 3px, transparent 4px) 0 0 / 192px 192px,
+                radial-gradient(circle at 150px 110px, #fff 0 2px, transparent 3px) 0 0 / 192px 192px,
+                radial-gradient(circle at 90px 170px, #fff 0 4px, transparent 5px) 0 0 / 288px 288px,
+                radial-gradient(circle at 220px 60px, rgba(255, 255, 255, 0.8) 0 2.5px, transparent 3.5px) 0 0 / 288px 288px,
+                radial-gradient(circle at 60px 100px, rgba(255, 255, 255, 0.7) 0 1.5px, transparent 2.5px) 0 0 / 144px 144px;
+        }
+        .shower.full .slide.snow.active::after { animation: snowfall 18s linear infinite; }
+        @keyframes snowfall { to { transform: translateY(576px); } }
+    </style>
+</head>
+<body class="shower list">
+    <header class="caption">
+        <h1>ClickHouse: Release 26.12 Call</h1>
+        <p>Author: Alexey Milovidov, 2026-12-17.</p>
+    </header>
+    <section class="slide snow" id="cover" style="background: url(pictures/back1.jpg); background-size: cover;">
+        <h1 style="margin-top: 15px; line-height: 110%; font-size: 56pt; color: white; -webkit-text-stroke: 1.5px black; paint-order: stroke fill; text-align: center;">ClickHouse Release 26.12 🎄</h1>
+    </section>
+
+<section class="slide">
+<h2>ClickHouse release 26.12</h2>
+<p>1. (50 min) What's new in ClickHouse 26.12 &mdash; unwrapping the gifts.</p>
+<p>2. (10 min) Q&amp;A.</p>
+</section>
+
+<section class="slide snow" style="background: url(pictures/back2.jpg); background-size: cover;">
+<h2><span class="hilite">Christmas Release 26.12</span></h2>
+<p><span class="hilite">&mdash; 134 new features 🎁</span></p>
+<p><span class="hilite">&mdash; 372 performance optimizations 🛷</span></p>
+<p><span class="hilite">&mdash; 772 bug fixes ⛄</span></p>
+</section>
+<!-- Feature count = 31 New Feature + 102 Experimental Feature + 1 backward-incompatible entry that is a new capability
+     (the implicit merge of aggregate function states and the new aggregate function `merge`, #136815; the other 52 backward-incompatible
+     entries are removals, restrictions, hardening, renames, default flips, or reimplementations of existing integrations).
+     Performance = 372 Performance Improvement entries; bug fixes = 772 Bug Fix entries.
+     Counted on 2026-12-16 from the "ClickHouse release 26.12, FIXME (in progress)" section of CHANGELOG.md on master
+     — recount if the changelog changes before the call. -->
+<!--
+
+Small features:
+
+system.changelog
+workdaysBetween
+Auto-creation of tables on PUT
+ATTACH between tables with different partition key
+Functions for HTML extraction
+removeGarbageParametersFromURL
+
+Data types and codecs:
+
+UInt512, Int512, Decimal512 - use case for large hashes (blockchain), for money, show ranges
+Adaptive codec by default - show comparison on TPC-H
+Wallaby codec - include its logo, tell about the use-case, comparison with PCO, ALP, and T64
+MinLZ and MISA77 codecs - include the charts
+
+Data formats:
+
+MS SQL Server, Oracle native integrations
+Fast BigQuery
+Apache Pulsar
+XLSX
+PCAP input format
+LaTeX output format
+Chart output format
+
+Query processing:
+
+Aggregate functions for Geo
+Easy merging of aggregate functions
+intersectAggregations
+Keyed recursive CTE (we will present only if it will be reintroduced after revert)
+SQL SECURITY for dictionaries
+Spill to disk for LIMIT BY
+
+Performance:
+
+Multiway merge JOIN
+Faster read-in-order
+Parallel compression for gz
+Faster gzip and xz
+Parallel listing of S3 files
+Faster JOINs (show the versions benchmark)
+compile_regular_expressions_to_bitstreams
+
+Data lakes:
+
+Table namespaces
+DELETE/UPDATE for Iceberg v3
+NDV statistics for Iceberg
+Native GCS integration
+Spill to S3 after spill to cache
+
+Bonus:
+
+PromQL completeness
+AI agent
+Predictive autocomplete
+clickhouse-metrics-agent
+Windows
+Hardening with CFI
+Reproducible builds
+Smaller build size
+
+-->
+
+<section class="slide snow" style="background: url(pictures/back3.jpg); background-size: cover;">
+<h2 style="color: black; -webkit-text-stroke: 1.5px white; paint-order: stroke fill;">Small And Nice Features 🍬</h2>
+</section>
+
+<!-- TODO: section fragment 'small' is not ready yet -->
+
+<section class="slide snow" style="background: url(pictures/back4.jpg); background-size: cover;">
+<h2 style="color: white; -webkit-text-stroke: 1.5px black; paint-order: stroke fill;">Data Types And Codecs 🎁</h2>
+</section>
+
+<!-- TODO: section fragment 'types' is not ready yet -->
+
+<!-- TODO: section fragment 'codecs' is not ready yet -->
+
+<section class="slide snow" style="background: url(pictures/back5.jpg); background-size: cover;">
+<h2 style="color: white; -webkit-text-stroke: 1.5px black; paint-order: stroke fill;">Data Formats 🎄</h2>
+</section>
+
+<!-- TODO: section fragment 'integrations' is not ready yet -->
+
+<!-- TODO: section fragment 'formats' is not ready yet -->
+
+<section class="slide snow" style="background: url(pictures/back6.jpg); background-size: cover;">
+<h2 style="color: white; -webkit-text-stroke: 1.5px black; paint-order: stroke fill;">Query Processing ⛄</h2>
+</section>
+
+<!-- TODO: section fragment 'query' is not ready yet -->
+
+<section class="slide snow" style="background: url(pictures/back7.jpg); background-size: cover;">
+<h2 style="color: black; -webkit-text-stroke: 1.5px white; paint-order: stroke fill;">Performance Improvements 🛷</h2>
+</section>
+
+<!-- TODO: section fragment 'perf' is not ready yet -->
+
+<section class="slide snow" style="background: url(pictures/back8.jpg); background-size: cover;">
+<h2 style="color: black; -webkit-text-stroke: 1.5px white; paint-order: stroke fill;">Data Lakes ⛸️</h2>
+</section>
+
+<!-- TODO: section fragment 'lakes' is not ready yet -->
+
+<section class="slide snow" style="background: url(pictures/back9.jpg); background-size: cover;">
+<h2 style="color: black; -webkit-text-stroke: 1.5px white; paint-order: stroke fill;">Bonus 🎅</h2>
+</section>
+
+<!-- TODO: section fragment 'bonus' is not ready yet -->
+
+<!-- TODO: section fragment 'build' is not ready yet -->
+
+
+<!-- TODO: section fragment 'closing' is not ready yet -->
+
+    <div class="progress"></div>
+    <script src="https://presentations.clickhouse.com/shower/shower.js"></script>
+
+    <!--Video plugin-->
+    <link rel="stylesheet" href="https://presentations.clickhouse.com/shower/shower-video.css">
+    <script src="https://presentations.clickhouse.com/shower/shower-video.js"></script>
+    <!--/Video plugin-->
+<footer class="badge">
+    <a href="https://presentations.clickhouse.com/">ClickHouse Theater</a>
+</footer>
+</body>
+</html>
