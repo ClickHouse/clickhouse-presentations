@@ -3172,9 +3172,9 @@ The same compiler version is required, of course.
 <section class="slide">
 <h2>The binary is 18% smaller</h2>
 
-<img style="width: 100%; margin-top: -0.6em;" src="pictures/build_size.svg" alt="Size of the clickhouse binary for x86-64 by release: 901 MB in 26.11, 735 MB in 26.12"/>
+<img style="width: 100%; margin-top: -0.6em;" src="pictures/build_size.svg" alt="Uncompressed size of the clickhouse binary for x86-64 by release: 901 MB in 26.11, 735 MB in 26.12"/>
 
-<p style="margin-top: -0.2em;">x86-64: <b><span style="color: red;">901</span> MB &rarr; <span style="color: green;">735</span> MB.</b> &nbsp; ARM: <b><span style="color: red;">848</span> MB &rarr; <span style="color: green;">728</span> MB.</b>
+<p style="margin-top: -0.2em;">Uncompressed, x86-64: <b><span style="color: red;">901</span> &rarr; <span style="color: green;">735</span> MB.</b> &nbsp; ARM: <b><span style="color: red;">848</span> &rarr; <span style="color: green;">728</span> MB.</b>
 <br/>With 134 new features inside. On x86-64, it is the smallest binary in a year.</p>
 
 <!-- Demo / measurement (2026-12-16):
@@ -3207,6 +3207,43 @@ both "static-pie linked, not stripped" (they have .symtab). Sections, 26.11 -> 2
 The chart: pictures/build_size.svg, made by /home/ubuntu/rel2612/work/build/make_chart.py (x86-64 only; the values of old branches are their latest patch releases).
 "134 new features" is the number of the stats slide — keep in sync with it.
 
+-->
+</section>
+
+<section class="slide">
+<h2>The download is 11% smaller</h2>
+
+<img style="width: 100%; margin-top: -0.6em;" src="pictures/build_size_compressed.svg" alt="Compressed size of the clickhouse download for x86-64 by release: 230 MB in 26.11, 205 MB in 26.12"/>
+
+<p style="margin-top: -0.2em;">Compressed, x86-64: <b><span style="color: red;">230</span> &rarr; <span style="color: green;">205</span> MB.</b> &nbsp; ARM: <b><span style="color: red;">212</span> &rarr; <span style="color: green;">192</span> MB.</b>
+<br/>With 134 new features inside. Smaller than the last three releases.</p>
+
+<!-- An ALTERNATIVE to the previous slide (the author asked how the chart looks with the compressed size) — keep one of the two, or both.
+The size of the self-extracting executable https://builds.clickhouse.com/<branch>/<arch>/clickhouse: the stripped binary (no debug info) compressed with zstd —
+what `curl https://clickhouse.com/ | sh` downloads. Content-Length on 2026-12-16, bytes (/home/ubuntu/rel2612/work/build/compressed_sizes.txt):
+          amd64        aarch64
+25.8   156,367,446  144,879,072
+25.9   155,394,885  144,343,453
+25.10  157,710,867  146,222,075
+25.11  160,079,705  148,328,949
+25.12  168,929,254  155,223,449
+26.1   168,673,181  155,264,379
+26.2   174,663,848  162,399,250
+26.3   189,619,302  174,250,649
+26.4   183,537,569  168,819,520
+26.5   187,298,439  174,104,891
+26.6   195,805,790  181,610,339
+26.7   190,678,380  177,667,600
+26.8   201,351,699  187,105,644
+26.9   215,539,551  195,901,625
+26.10  224,719,238  203,545,591
+26.11  230,434,902  211,623,091
+26.12  205,099,938  191,840,667
+master 208,133,950  194,432,525   (27.1)
+x86-64: -25.3 MB, -11.0%; aarch64: -19.8 MB, -9.3%. 26.12 is smaller than 26.9, 26.10 and 26.11 and larger than 26.8 (201 MB).
+The compressed size shrank less than the uncompressed one (-18.4%): the ratio went from 3.91 to 3.58. An interpretation, not a measurement:
+the code that was removed (identical functions, the same code repeated for every pair of types) was the kind that compresses well.
+The chart: pictures/build_size_compressed.svg, made by /home/ubuntu/rel2612/work/build/make_chart.py together with build_size.svg.
 -->
 </section>
 
