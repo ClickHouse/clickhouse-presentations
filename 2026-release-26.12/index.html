@@ -151,7 +151,7 @@ Slides that are not in the list above (extras, and the pictures that the list as
     the two charts for MinLZ and MISA77.
   Data formats: MS SQL Server and Oracle are one slide each. The Chart format is four slides: the idea, a terminal, SVG, the Web UI.
   Performance: the versions benchmark screenshot after "Faster JOINs".
-  Bonus: "New in PromQL" after "PromQL completeness"; two terminal videos (the AI agent, the autocomplete); "Where did 166 MB go?";
+  Bonus: "New in PromQL" after "PromQL completeness"; two terminal videos (the AI agent, the autocomplete); "Where did 166 MB go?"; the chart of the compressed size (an alternative to the uncompressed one); the video of ClickHouse on Windows;
     "29 third-party libraries removed" (not in the list at all: a theme that shows up across the changelog).
 
 Not presented — Keyed recursive CTE: #107070 was merged on Dec 8 and reverted on Dec 9 (#139084); `USING KEY` is a syntax error in 26.12.1.2858 and in master.
@@ -172,7 +172,7 @@ Photos: back1..back10.jpg and wing.jpg are placeholders copied from 26.11 — re
   in order, back10 Q&A. The colors of the section titles (black or white with a stroke) were chosen for the placeholders. openhouse_tour.jpg is unused.
 
 Could not be run on the test machine (the Demo comments say so): the BigQuery Storage Read API (no GCP account: the mocks of the PR only, the rows/sec are from the PR);
-  native GCS against the real service (the fake-gcs-server emulator only); clickhouse.exe (an aarch64 Linux host); the AI agent with a hosted provider
+  native GCS against the real service (the fake-gcs-server emulator only); the AI agent with a hosted provider
   (the video uses a local 7B model — re-record with a frontier model if wanted); the hashes of the reproducible build (from the PR).
 Timings: the machine was shared and busy (load average 50-130). Every number is the minimum of several interleaved pinned runs, but re-test the ones you quote:
   the LIMIT BY spill (14 sec), TPC-H with adaptive codecs (3.7 -> 2.7 sec), the hash join before spilling (8.8 -> 1.8 sec), gzip (34.2 -> 3.7 sec),
@@ -3078,10 +3078,31 @@ C:\&gt; clickhouse.exe
 <br/>&mdash; cross-compiled on Linux with Clang and mingw-w64, tested under Wine;
 <br/>&mdash; the install script is one file for two interpreters: <b>sh</b> and <b>cmd</b>.</p>
 
-<p style="margin-top: 0.3em;">Supports the <b>clickhouse-local</b> mode
-<br/>for data processing in the command line.</p>
+<p style="margin-top: 0.3em;">Supports the <b>clickhouse-local</b> mode for data processing
+<br/>in the command line. <b>SYSTEM START LISTEN HTTP</b> works too.</p>
 
-<!-- Demo: NOT run. The test machine is aarch64 Linux, and an x86-64 PE binary needs an x86-64 host with Wine or Windows itself
+<!-- Demo: run on 2026-12-16 on Windows Server 2025 (10.0.26100, an AWS m7i.2xlarge, the desktop over RDP) — the video on the next slide.
+In the Command Prompt (Windows Terminal), in C:\Users\demo\Desktop:
+  curl.exe https://clickhouse.com/ | cmd     -> "Will download https://builds.clickhouse.com/master/windows/clickhouse.exe into clickhouse.exe",
+                                                92.73 MiB in 2-3 seconds, "Successfully downloaded the ClickHouse binary, you can run it as: .\clickhouse.exe"
+  clickhouse.exe                             -> "Decompressing the binary...." (about 5 seconds, the first run only), "ClickHouse local version 27.1.1.287 (official build).", the :) prompt.
+      Without `.\` and without `local`: the Command Prompt runs programs from the current directory, and the binary without a subcommand is clickhouse-local.
+      In PowerShell `clickhouse.exe` is "not recognized ... Windows PowerShell does not load commands from the current location by default": there it is .\clickhouse.exe.
+  The binary is a build of master (27.1), not of 26.12: Windows builds are published for master only.
+What worked there:
+  - syntax highlighting, the progress line, Pretty formats, the history (Up), completion hints;
+  - url() over HTTPS with globs and .gz: 360 files of the GitHub Archive, 1.74 million rows, 1.09 GB of JSON in 6.6 - 8.6 seconds, 33 - 89 MiB of memory;
+  - CREATE VIEW (the default database is kept in %USERPROFILE%\.local\share\clickhouse-local);
+  - INTO OUTFILE 'github.xlsx' (opened in LibreOffice Calc) and SELECT * FROM file('github.xlsx');
+  - FORMAT Chart in the terminal (Braille characters, colors) and in the Web UI (SVG);
+  - SYSTEM START LISTEN HTTP -> Ok; http://localhost:8123/play in Microsoft Edge: the Web UI, queries over the same view;
+  - SYSTEM START LISTEN TCP -> Ok; `clickhouse.exe client -q "SELECT version(), currentUser(), count() FROM system.tables"` from another tab -> 27.1.1.287  default  186.
+What is not there:
+  - system.formats has no Parquet, Arrow, Avro, Vortex (url('...hits.parquet') -> CANNOT_DETECT_FORMAT); it has ORC, XLSX, XLS, JSON*, CSV, Chart, PNG;
+  - `clickhouse.exe server` -> "ClickHouse server is not supported on Windows. Use 'clickhouse local' to query data without a server,
+    or 'clickhouse client' to connect to a server running on another machine."
+
+Before that day (the notes of the first draft, still true): the test machine is aarch64 Linux, and an x86-64 PE binary needs an x86-64 host with Wine or Windows itself
 (the PR was developed the same way: "the development host is aarch64 and Wine on ARM ships no x86 emulator"; CI runs it under Wine).
 The batch part of the install script prints "Will download <URL> into clickhouse.exe" and "Successfully downloaded the ClickHouse binary, you can run it as: .\clickhouse.exe".
 
@@ -3113,14 +3134,29 @@ Why there is no server on Windows (docs/resources/develop-contribute/build/build
   Also: no Epoll backend (whatever waits on several connections at once), no Keeper, JIT, jemalloc, Rust libraries, archives, Kafka engine; no test suite has run on Windows.
   SYSTEM START LISTEN HTTP / TCP in clickhouse-local is NOT excluded on Windows in the code (programs/local/LocalServer.cpp has no Windows guard there).
   On Linux it works in 26.12.1.2858: `clickhouse local --http_port 18555 --tcp_port 18556`, SYSTEM START LISTEN HTTP; SYSTEM START LISTEN TCP;
-  then curl 'http://127.0.0.1:18555/?query=SELECT version()' -> 26.12.1.2858, and clickhouse-client --port 18556 connects. NOT tried on Windows.
-The slide runs it as `clickhouse.exe`: without a subcommand the binary starts clickhouse-local (checked on Linux with 26.12.1.2858), and the Command Prompt
-looks for programs in the current directory. Not checked on Windows. PowerShell does not run programs from the current directory by name: there it is `.\clickhouse.exe`.
+  then curl 'http://127.0.0.1:18555/?query=SELECT version()' -> 26.12.1.2858, and clickhouse-client --port 18556 connects. On Windows: works, see above.
 
 -->
 
 <p style="color: gray; font-size: 14pt; margin-top: 0.3em;">Developer: Alexey Milovidov.</p>
 </section>
+
+<section class="slide" style="background: #000; padding: 0;">
+<video style="width: 100%; height: 100%; object-fit: contain;" preload="metadata" poster="pictures/build_windows_poster.jpg" loop><source src="pictures/build_windows.mp4" type="video/mp4"></video>
+</section>
+<!-- build_windows.mp4 (65 s, 1920x1080, H.264, 3.0 MB): the desktop of Windows Server 2025 (150% scaling), recorded on 2026-12-16 over RDP.
+     1. Command Prompt: curl.exe https://clickhouse.com/ | cmd — clickhouse.exe appears on the desktop;  clickhouse.exe — the :) prompt (27.1.1.287).
+     2. CREATE VIEW github AS SELECT * FROM url('https://data.gharchive.org/2026-12-{01..15}-{0..23}.json.gz', JSONEachRow, 'type String, repo Tuple(name String)')
+     3. SELECT repo.name AS name, count() AS events FROM github WHERE name LIKE 'ClickHouse/%' GROUP BY name ORDER BY events DESC LIMIT 10
+        -> ClickHouse/ClickHouse 647, ClickHouse/loom 206, ... (1.74 million rows, 1.09 GB, 6.9 sec.)
+     4. the same query (Up) with INTO OUTFILE 'github.xlsx' — the file appears on the desktop; a double click opens it in LibreOffice Calc; the column is fitted.
+     5. SYSTEM START LISTEN HTTP -> Ok;  Win+R, http://localhost:8123/play — the Web UI in Microsoft Edge;
+        SELECT type, count() AS events FROM github GROUP BY type ORDER BY events DESC FORMAT Chart -> a bar chart (PullRequestEvent 475612, PushEvent 455157, ...).
+     One take of two minutes; typing and results are at real speed; the idle pauses are cut, and the waits are sped up: the decompression of the first run
+     (5 s -> 2 s) and the three queries (6.6 - 6.9 s -> 2 s each). The mouse and the keyboard are scripted (xdotool through xfreerdp), nothing is drawn or composited.
+     There is no Excel on Windows Server, hence LibreOffice (installed beforehand). The poster is the last frame.
+     Scripts on the test machine: /home/ubuntu/rel2612/work/windows/{take.py,cut.py,w.sh,Dockerfile}; the raw take: out/take4_raw.mp4.
+     The AWS instance and its security group were deleted after the recording. -->
 
 <section class="slide">
 <h2>Reproducible builds</h2>
