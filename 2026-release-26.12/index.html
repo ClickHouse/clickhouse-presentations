@@ -1620,7 +1620,264 @@ History: external DISTINCT appeared in 26.9 (#116569, the same author); LIMIT BY
 <h2 style="color: black; -webkit-text-stroke: 1.5px white; paint-order: stroke fill;">Performance Improvements 🛷</h2>
 </section>
 
-<!-- TODO: section fragment 'perf' is not ready yet -->
+<section class="slide">
+<h2>Multiway merge JOIN 🧪</h2>
+
+<p style="margin-top: -0.3em;">Many tables with the same sorting key, joined by this key:
+<br/>one merge of all the inputs instead of a tree of two-table joins.</p>
+
+<p><code style="font-size: 12pt; line-height: 1.3;">SELECT sum(v1 + v2 + ... + v48)
+FROM t1 JOIN t2 USING (id) JOIN t3 USING (id) ... JOIN t48 USING (id)
+SETTINGS <b style="color: green;">query_plan_join_multiway_merge</b> = 1;
+
+<span style="color: gray;">-- EXPLAIN:   MultiwayMergeJoin   Type: inner   Inputs: 48</span>
+</code></p>
+
+<p style="margin-top: 0.3em;">Example: 48 tables of 10 million rows:
+<br/><b>26.11: <span style="color: red;">2.7</span> sec, <span style="color: red;">6.8</span> GB.</b> &nbsp; <b>26.12: 1.4 sec, 3.6 GB.</b>
+<br/><b>26.12 with the multiway merge: <span style="color: green;">0.42</span> sec, <span style="color: green;">1.7</span> GB.</b></p>
+
+<p style="margin-top: 0.3em;">Every table is read once, in order, on all threads. INNER joins only.</p>
+
+<!-- Demo (own servers pinned to 16 cores, 26.11.1.2934 and 26.12.1.2858, max_threads = 16, three interleaved runs, minimum;
+     time / CPU time (OSCPUVirtualTimeMicroseconds) / peak memory from system.query_log; the machine was busy, re-test on a quiet one).
+     The script is from the issue #133557 (Alexey Milovidov), the scenario of #109426: every property of a dataset lives in its own table.
+
+for i in $(seq 1 48); do
+    clickhouse-client -q "CREATE TABLE t$i (id UInt64, v$i UInt64) ENGINE = MergeTree ORDER BY id AS SELECT number, number % 1000 FROM numbers(10000000)"
+    clickhouse-client -q "OPTIMIZE TABLE t$i FINAL"
+done
+cols=$(for i in $(seq 1 48); do printf 'number %% 1000 AS v%d, ' $i; done | sed 's/, $//')
+clickhouse-client -q "CREATE TABLE f48 ENGINE = MergeTree ORDER BY id AS SELECT number AS id, $cols FROM numbers(10000000)"     # the same columns in one wide table
+sum=$(for i in $(seq 1 48); do printf 'v%d + ' $i; done | sed 's/ + $//')
+join="t1"; for i in $(seq 2 48); do join="$join JOIN t$i USING (id)"; done
+clickhouse-client --max_threads 16 -q "SELECT sum($sum) FROM $join"                                         # 239760000000 in every variant
+
+                                                                    time      CPU       memory     plan
+26.11, default settings                                             2.71 s    30.1 s    6826 MiB   42 FullSortingMergeJoin + 5 SpillingHashJoin (between the groups of 10 tables)
+26.12, default settings                                             1.40 s    17.1 s    3630 MiB   47 FullSortingMergeJoin (#133581, #133605)
+26.12, query_plan_join_multiway_merge = 1                           0.42 s     2.8 s    1688 MiB   one MultiwayMergeJoin, Inputs: 48
+26.11, join_algorithm = 'full_sorting_merge'                        4.10 s    31.8 s    4885 MiB
+26.12, join_algorithm = 'full_sorting_merge'                        1.44 s    17.2 s    3749 MiB
+26.12, full_sorting_merge + query_plan_join_multiway_merge = 1      0.41 s     2.8 s    1657 MiB
+26.12, SELECT sum(...) FROM f48 (one wide table)                    0.09 s     0.7 s      66 MiB
+
+In 26.12 the merge join is chosen by cost for tables sorted by the join key, so the setting works with the default join_algorithm too.
+From the PR (#133608, 48 x 10M, 16 threads): full_sorting_merge 35.7 s of CPU / 4774 MiB -> 9.8 s / 1997 MiB.
+
+EXPLAIN SELECT sum(v1 + v2 + v3 + v4) FROM t1 JOIN t2 USING (id) JOIN t3 USING (id) JOIN t4 USING (id) SETTINGS query_plan_join_multiway_merge = 1;
+  Aggregating
+  └──MultiwayMergeJoin
+     │  Type: inner
+     │  Inputs: 4
+     │  Keys: __table1.id, __table2.id, __table3.id, __table4.id
+     │  Sharding: [(id = id)]
+     ├──Sorting (Sort Left before JOIN) ── ReadFromMergeTree (perfjoins.t1)   Read type: InOrder
+     ├── ... t2, t3 ...
+     └──Sorting (Sort Right before JOIN) ── ReadFromMergeTree (perfjoins.t4)  Read type: InOrder
+  Without the setting: Join t1 ⋈ (t2 ⋈ (t3 ⋈ t4)), three steps "Algorithm: FullSortingMergeJoin".
+EXPLAIN PIPELINE (3 tables, max_threads = 16): MultiwayMergeJoinTransform × 16 3 → 1   (split by primary key ranges, query_plan_join_shard_by_pk_ranges = 1 by default)
+With LEFT JOIN instead of JOIN the step is not formed (the plan has no MultiwayMergeJoin).
+
+system.settings: query_plan_join_multiway_merge, default 0, tier Experimental: "Execute a subtree of `full_sorting_merge` inner joins whose keys are equal
+to each other as one merge join of all its inputs instead of a tree of two-input joins. Every input is read once in the order of the key and every column
+is copied to the result once. Applies to `INNER` joins with `ALL` strictness and one condition."
+Not yet covered (PR): outer / ANY / SEMI / ANTI / ASOF joins, parallel_full_sorting_merge.
+
+-->
+
+<p style="color: gray; font-size: 14pt; margin-top: 0.3em;">Developer: Groene AI.</p>
+</section>
+
+<section class="slide">
+<h2>Faster GROUP BY in order</h2>
+
+<p style="margin-top: -0.3em;"><b>GROUP BY</b> a prefix of the sorting key can read the table in order
+<br/>and keep only the current group in memory. Now it is also fast:</p>
+
+<p><code style="font-size: 12pt; line-height: 1.3;">SELECT CounterID, EventDate, UserID, count(), sum(IsRefresh), max(ResolutionWidth)
+FROM hits GROUP BY CounterID, EventDate, UserID
+SETTINGS optimize_aggregation_in_order = 1;
+</code></p>
+
+<p style="margin-top: 0.3em;"><b>26.11: <span style="color: red;">4.24</span> sec.</b> &nbsp; <b>26.12: <span style="color: green;">0.34</span> sec, <span style="color: green;">108</span> MB.</b>
+<br/>The usual aggregation in a hash table: 0.42 sec, 1.9 GB.</p>
+
+<p>&mdash; ranges of the key are aggregated in parallel, with no merge at the end;
+<br/>&mdash; short groups are up to 3 times faster, also on one thread;
+<br/>&mdash; <b>LIMIT</b> after <b>LIMIT BY</b> in order: reads only the rows it needs.</p>
+
+<!-- Demo (own servers pinned to 16 cores, 26.11.1.2934 vs 26.12.1.2858, the same single-part ClickBench hits table, 100M rows,
+     ORDER BY (CounterID, EventDate, UserID, EventTime, WatchID); max_threads = 16, 3-4 interleaved runs, minimum; the machine was busy, re-test on a quiet one).
+     optimize_aggregation_in_order is 0 by default in both versions.
+
+SELECT CounterID, EventDate, UserID, count(), sum(IsRefresh), max(ResolutionWidth) FROM hits GROUP BY CounterID, EventDate, UserID FORMAT Null
+  optimize_aggregation_in_order = 1:   26.11: 4.242 s, 182 MiB     26.12: 0.341 s, 108 MiB      (x12)
+  optimize_aggregation_in_order = 0:   26.11: 0.455 s, 1995 MiB    26.12: 0.418 s, 1929 MiB     (hash aggregation)
+  in order, max_threads = 1:           26.11: 5.114 s, 9 MiB       26.12: 2.853 s, 9 MiB
+SELECT CounterID, EventDate, UserID, count() FROM hits GROUP BY CounterID, EventDate, UserID
+  in order:   26.11: 3.259 s, 99 MiB    26.12: 0.251 s, 68 MiB       hash: 0.184 s, 488 MiB -> 0.166 s, 478 MiB       in order, 1 thread: 3.676 s -> 1.606 s (5 MiB)
+SELECT CounterID, EventDate, UserID, EventTime, WatchID, count() FROM hits GROUP BY CounterID, EventDate, UserID, EventTime, WatchID     (100M groups, the full key)
+  in order:   26.11: 16.085 s, 114 MiB  26.12: 0.677 s, 110 MiB      hash: 0.755 s, 2974 MiB -> 0.827 s, 3011 MiB
+No difference: GROUP BY CounterID (0.012 s -> 0.007 s), SELECT CounterID, uniqExact(UserID) ... GROUP BY CounterID in order (0.76 s both).
+
+EXPLAIN PIPELINE of the first query:
+  26.11:  MergingAggregatedBucketTransform × 16 <- Resize 1 → 16 <- FinishAggregatingInOrderTransform 16 → 1 <- AggregatingInOrderTransform × 16
+          (the streams are merged on one thread)
+  26.12:  FinalizeAggregatedTransform × 16 <- AggregatingInOrderTransform × 16 <- FilterSortedStreamByRange "filter values in ((233773, 15894, 9152882789217479144),
+          (244045, 15914, 4322472079619387994)]" <- MergeTreeSelect(pool: ReadPoolInOrder, algorithm: InOrder)
+          (the read is split into layers by the key, as for FINAL; no group is in two layers, so there is no merge)
+#137664 (Groene AI): "now aggregates ranges of the key in parallel instead of merging all streams on one thread. It is up to 6.5 times faster with 16 threads
+  for keys with many values"; not used for overlapping parts, a frequent key, more than 2 parts per layer, max_rows_to_group_by.
+#140945 (Raúl Marín): "GROUP BY with short groups is up to three times faster, uniqExact over a column the table is sorted by is up to 1.8 times faster,
+  and in-order DISTINCT is up to 1.3 times faster" — the one-thread numbers above (x1.8 - x2.3).
+#132720 (Raúl Marín): a read split into layers reads only the columns of the key prefix it is split by.
+
+LIMIT after LIMIT BY (#113565, Groene AI, setting query_plan_push_down_limit_below_limit_by = 1):
+SELECT CounterID, EventDate, UserID, URL FROM hits ORDER BY CounterID DESC, EventDate DESC LIMIT 1 BY CounterID, EventDate LIMIT 10
+  26.11: 0.110 s, reads 9,137,524 rows     26.12: 0.008 s, reads 507,161 rows
+
+Measured and NOT worth a number on the slide:
+ORDER BY read in order without LIMIT (batch sorting queue #132178, merging of sorted streams #140931), over HTTP with FORMAT Null:
+  SELECT WatchID, URL FROM hits ORDER BY CounterID, EventDate, UserID, EventTime, WatchID     10.1 s -> 9.6 s
+  SELECT * FROM hits ORDER BY CounterID, EventDate, UserID, EventTime, WatchID                58.8 s -> 55.9 s
+DISTINCT in order (#127371: "1.4 times faster with a unique sorting key prefix, up to 5 times with a String"):
+  SELECT DISTINCT CounterID, EventDate, UserID FROM hits                       1.43 s -> 1.49 s
+  SELECT DISTINCT CounterID, EventDate, UserID, EventTime, WatchID FROM hits   36.1 s -> 36.8 s  (12 GB: the final ExternalDistinctTransform on one thread dominates)
+  the same with URL                                                            19.4 s, 13.6 GB -> 20.4 s, 6.2 GB
+Other entries of the group: Iceberg in-order reads of 100+ files (#133628, up to 4x), LowCardinality keys in order (#125851, up to 3.5x),
+  join_algorithm = 'auto' reads the left table in order (#135646).
+
+-->
+
+<p style="color: gray; font-size: 14pt; margin-top: 0.3em;">Developers: Raúl Marín, Groene AI.</p>
+</section>
+
+<!-- TODO: section fragment 'perfio' is not ready yet -->
+
+<section class="slide">
+<h2>Faster JOINs</h2>
+
+<p style="margin-top: -0.3em;">&mdash; A hash join that is about to <b>spill to disk</b> first makes its hash tables
+<br/>&emsp; denser: up to 1.8 times more keys in the same memory.
+<br/>&emsp; Example: 300 million rows, 60 million keys, spilling above 4.8 GiB:
+<br/>&emsp; <b>26.11: <span style="color: red;">8.8</span> sec.</b> &nbsp; <b>26.12: <span style="color: green;">1.8</span> sec.</b></p>
+
+<p style="margin-top: -0.5em;">&mdash; <b>INTERSECT</b> and <b>EXCEPT DISTINCT</b> are executed as hash joins:</p>
+
+<p style="margin-top: -0.5em;"><code style="font-size: 12pt; line-height: 1.3;">SELECT UserID FROM hits EXCEPT DISTINCT
+SELECT UserID FROM hits WHERE SearchPhrase != '';
+</code></p>
+<p style="margin-top: 0.3em;">&emsp; <b>26.11: <span style="color: red;">2.16</span> sec.</b> &nbsp; <b>26.12: <span style="color: green;">0.30</span> sec.</b></p>
+
+<p style="margin-top: -0.5em;">&mdash; A <b>LEFT JOIN</b> that cannot change the result is removed from the query.
+<br/>&mdash; Runtime filters take 2&ndash;4 times less CPU; the grace hash join, 13 times less.</p>
+
+<!-- Demo (own servers pinned to 16 cores, 26.11.1.2934 vs 26.12.1.2858, max_threads = 16, 3-4 interleaved runs, minimum; busy machine, re-test on a quiet one):
+
+1. Denser hash tables instead of spilling (#134419, Harikrishnan Prabakaran; setting enable_robin_hood_hash_under_memory_pressure = 1 by default; the shape of the PR's benchmark):
+CREATE TABLE rh_b (k UInt64, v UInt64) ENGINE = MergeTree ORDER BY tuple() AS SELECT intHash64(number), number FROM numbers_mt(60000000);
+CREATE TABLE rh_p (k UInt64) ENGINE = MergeTree ORDER BY tuple() AS SELECT intHash64(number % 60000000) FROM numbers_mt(300000000);
+SELECT sum(r.v) FROM rh_p AS l INNER JOIN rh_b AS r ON l.k = r.k
+SETTINGS query_plan_join_swap_table = 0, enable_join_runtime_filters = 0, collect_hash_table_stats_during_joins = 0,
+         max_bytes_ratio_before_external_join = 0, max_bytes_before_external_join = 5154000000, max_threads = 16;
+  26.11: 8.78 s, 3666 MiB (spills)     26.12: 1.79 s, 1980 MiB (stays in memory)     26.12 with enable_robin_hood_hash_under_memory_pressure = 0: 7.42 s, 3654 MiB
+  with max_bytes_before_external_join = 6034000000:   26.11: 10.99 s   26.12: 4.48 s   (two runs only)
+  without a limit (max_bytes_before_external_join = 0):   26.11: 1.01 s, 2555 MiB   26.12: 0.87 s, 2546 MiB
+  PR: "A hash table doubles when half full, so it can take up to twice the memory its keys need; a denser one fills to 90%. Where it helps, the join is
+  2.3x to 3.9x faster than spilling at 8 threads, 6.7x at 32 ... A larger join still spills or fails, and then takes up to 9% longer."
+
+2. INTERSECT / EXCEPT DISTINCT as hash joins (#129089, Hechem Selmi; setting rewrite_intersect_except_distinct_to_join = 1; "8 to 24 times faster on synthetic benchmarks"):
+SELECT count() FROM (SELECT UserID FROM hits EXCEPT DISTINCT SELECT UserID FROM hits WHERE SearchPhrase != '')         -- 9606355 in both
+  26.11: 2.163 s, 516 MiB     26.12: 0.297 s, 711 MiB
+  EXPLAIN, 26.11:  Distinct <- IntersectOrExcept <- two ReadFromMergeTree
+  EXPLAIN, 26.12:  Distinct <- Join  hits ⋉̸ hits  "Type: left | Strictness: anti | Algorithm: SpillingHashJoin(HashJoin)", Join conditions: UserID <=> UserID
+SELECT count() FROM (SELECT UserID FROM hits WHERE AdvEngineID != 0 INTERSECT DISTINCT SELECT UserID FROM hits WHERE SearchPhrase != '')              0.355 s -> 0.072 s
+SELECT count() FROM (SELECT WatchID FROM hits WHERE IsRefresh = 0 INTERSECT DISTINCT SELECT WatchID FROM hits WHERE ResolutionWidth > 1000)           8.89 s, 5119 MiB -> 1.00 s, 3040 MiB
+  (plain INTERSECT / EXCEPT mean ALL by default: intersect_default_mode = except_default_mode = 'ALL')
+
+3. Unused joins are removed (#133261, Vladimir Cherkasov; based on #104854 by Alexander Gololobov; setting query_plan_remove_unused_joins = 1):
+SELECT a.CounterID, count() FROM hits AS a LEFT JOIN (SELECT UserID, max(EventTime) AS last_seen FROM hits GROUP BY UserID) AS u ON a.UserID = u.UserID
+GROUP BY a.CounterID ORDER BY count() DESC LIMIT 5
+  26.11: 0.232 s, 1219 MiB (EXPLAIN: Join a ⟕ u)     26.12: 0.009 s, 1 MiB (EXPLAIN: Aggregating <- ReadFromMergeTree, no Join)
+  Applies to LEFT/RIGHT ANY joins and joins with a subquery unique by the join keys (GROUP BY, DISTINCT, LIMIT 1 BY), when no column of the other side is read.
+
+4. From the changelog, not measured here:
+  runtime filters as split block Bloom filters (#136580, Groene AI): "Checking the filter costs 2 to 4.4 times less CPU, and such joins run up to 1.9 times faster";
+  grace hash join without busy-waiting (#133582, Alexey Milovidov): "With 8 buckets and 32 threads, a grace hash join uses 13 times less CPU time and is about 2 times faster";
+  hash joins with OR in ON or with ON l.k = r.k AND l.t <= r.t "faster, by up to 2.2x" (#132628, Harikrishnan Prabakaran; the binary is 11-14 MiB smaller);
+     measured on hits subsets: 0.049 s -> 0.037 s (OR), 0.150 s -> 0.133 s (equality + inequality) — small;
+  hash joins with inputs sorted by the key: 1.27-1.44 times faster (#133038, Hechem Selmi); full_sorting_merge with repeated keys up to 30% (#140917, Raúl Marín);
+  a join with a small right table runs its left side in max_threads streams (#136289); GROUP BY / DISTINCT over the left columns of a join (#140327);
+  chains of joins on the sorting key use merge joins throughout (#133581, #133605) — the previous slide's "26.12: 1.4 sec".
+
+-->
+
+<p style="color: gray; font-size: 14pt; margin-top: 0.3em; line-height: 1.3;">Developers: Harikrishnan Prabakaran, Hechem Selmi, Alexander Gololobov,
+<br/>Vladimir Cherkasov, Alexey Milovidov, Groene AI.</p>
+</section>
+
+<section class="slide" style="background: url(pictures/perf_versions_joins.png) center / contain no-repeat; background-color: #04293a;">
+<a href="https://benchmark.clickhouse.com/versions/#version=+s|61.9|2023|6..25|6..31|6..36|68.7|664|6..54|6..02|61.43|..123|52.4&amp;dataset=+ph|ps&amp;metric=hot&amp;queries=-" target="_blank" style="position: absolute; left: 0; top: 0; width: 100%; height: 100%;"></a>
+</section>
+<!-- The ClickHouse Versions Benchmark (https://benchmark.clickhouse.com/versions/), datasets tpch and tpcds, hot run, versions 25.12 .. 26.11 and master,
+     c7a.4xlarge; dark theme, scrolled to the chart; captured on 2026-12-16 (2880x1620). A fresh open of the URL restores the same selection.
+     The summary bars: master x1.11, 26.11 x1.29, 26.10 x1.49, 26.9 x1.62, 26.8 x1.31, ... 25.12 x5.16.
+     "master" there is 26.12.1.2102 of 2026-12-08; there is no 26.12 column yet (26.11 is 26.11.1.2942).
+     From the result file data.generated.js (sum of the hot runs = minimum of runs 2..6 per query):
+       TPC-H, 22 queries:      26.10: 11.21 s    26.11: 9.72 s    master: 7.92 s   (11 queries more than 1.2x faster, none slower: q5 0.63 -> 0.35, q21 1.43 -> 0.90, q3 0.44 -> 0.29)
+       TPC-DS, 100 queries that run in all three: 26.10: 79.61 s   26.11: 52.30 s   master: 46.82 s  (22 queries more than 1.2x faster, none slower; q99 5.18 -> 3.49);
+               two more queries complete on master (10.0 s and 6.9 s), one still does not.
+       Join Order Benchmark, 113 queries: 26.10: 9.15 s   26.11: 8.44 s   master: 7.82 s   (25 faster, 6 slower by more than 1.2x; q102 0.19 -> 0.39).
+     Script: /home/ubuntu/rel2612/work/perfjoins/versions/{versions.py,analyze.py}. -->
+
+<section class="slide">
+<h2 style="font-size: 30pt;">Regular expressions on bit streams 🧪</h2>
+
+<p style="margin-top: -0.3em;">26.7: simple regular expressions are compiled to native code.
+<br/>26.12: one more compiler for <b>match</b> &mdash; to bitwise operations over
+<br/>bit streams, as in Parabix: a whole column in one pass, 64 bytes per step.</p>
+
+<p><code style="font-size: 12pt; line-height: 1.3;">SET <b style="color: green;">compile_regular_expressions_to_bitstreams</b> = 1;
+
+SELECT count() FROM hits WHERE match(Title, '[а-яА-Я]+ \d+');
+</code></p>
+
+<p style="margin-top: 0.3em;"><b>RE2: <span style="color: red;">1.83</span> sec.</b> &nbsp; <b>Bit streams: <span style="color: green;">0.55</span> sec.</b></p>
+
+<p>&mdash; quantifiers, alternation, repeated groups: 2&ndash;3 times faster;
+<br/>&mdash; the results are the same as with RE2;
+<br/>&mdash; no gain for a plain substring or an anchored prefix.</p>
+
+<!-- Demo (own 26.12.1.2858 server pinned to 16 cores, hits, 100M rows, max_threads = 16, three interleaved runs, minimum; time / CPU time;
+     the times include reading and decompressing the column; the machine was busy, re-test on a quiet one):
+
+SELECT count() FROM hits WHERE match(...)                                         compile_regular_expressions = 0    default (JIT of 26.7)    compile_regular_expressions_to_bitstreams = 1
+match(Title, '[а-яА-Я]+ \\d+')                              -- 11522628           1.823 s / 28.4 s                   1.833 s / 28.4 s         0.545 s /  7.2 s
+match(URL, 'a.*b.*c.*d')                                    -- 10716557           1.435 s / 22.1 s                   1.438 s / 22.2 s         0.579 s /  9.0 s
+match(URL, '(?:https?://)?(?:www\\.)?(?:google|yandex|mail|bing)\\.(?:ru|com)')   1.820 s / 28.2 s                   1.811 s / 28.2 s         0.855 s / 12.6 s
+match(URL, '(?:[a-z]+=\\d+&){3}')                                                 2.234 s / 28.9 s                   2.428 s / 28.8 s         1.039 s /  9.0 s
+match(URL, '\\d{1,3}\\.\\d{1,3}\\.\\d{1,3}\\.\\d{1,3}')                           2.275 s / 23.8 s                   1.510 s / 15.9 s         0.923 s /  6.3 s
+match(URL, '[a-z0-9._]+@[a-z0-9]+\\.[a-z]{2,4}')            -- 29616              0.831 s / 11.2 s                   0.498 s /  7.4 s         0.211 s /  3.2 s
+match(Referer, '(?:utm_source|utm_medium|utm_campaign)=[a-z]+')                   0.693 s /  9.9 s                   0.640 s /  9.9 s         0.539 s /  8.0 s
+match(URL, 'google')                    (a substring)                             0.369 s                            0.226 s                  0.224 s
+match(URL, '^https?://(?:www\\.)?yandex\\.ru/')   (an anchored prefix)            0.064 s                            0.114 s                  0.125 s
+The counts are equal with the setting off and on (checked for the first, the second and the sixth pattern).
+
+system.settings: compile_regular_expressions_to_bitstreams, default 0, tier Experimental: "Compile the regular expressions of `match` to bitwise operations
+that match all rows of a column in one pass, as Parabix does. Such a matcher also supports alternation and repeated groups, and its speed does not depend
+on the data. Works only together with `compile_regular_expressions`." (compile_regular_expressions = 1 and min_count_to_compile_regular_expression = 3 by default.)
+The first compiler: 26.7, #108004 (Alexey Milovidov), a backtracking matcher for simple patterns of match, extract, extractAll, replaceRegexp*.
+PR #138495 (Elmi Ahmadov): "The pattern is compiled to bitwise operations on bit streams, as in Parabix (Cameron et al., PACT 2014), and LLVM turns them into
+code that matches all rows of a column in one pass, 64 bytes per step. Unlike the backtracking JIT, it handles alternation and repeated groups, and its speed
+does not depend on the data. Results are those of RE2, also on invalid UTF-8." PR numbers (10M rows of hits, 8 threads): 193 -> 64 ms, 247 -> 67 ms, 304 -> 75 ms.
+Parabix / icgrep: R. Cameron et al., "Bitwise Data Parallelism in Regular Expression Matching", PACT 2014 (Simon Fraser University):
+one bit stream per character class, one bit per input byte; a match advances "marker" streams with shifts, ANDs and additions with carry.
+
+-->
+
+<p style="color: gray; font-size: 14pt; margin-top: 0.3em;">Developer: Elmi Ahmadov.</p>
+</section>
 
 <section class="slide snow" style="background: url(pictures/back8.jpg); background-size: cover;">
 <h2 style="color: black; -webkit-text-stroke: 1.5px white; paint-order: stroke fill;">Data Lakes ⛸️</h2>
