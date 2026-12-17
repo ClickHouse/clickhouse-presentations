@@ -2875,9 +2875,9 @@ evaluate native histograms yet and ignore them" (#122051, #137475).
 <h2>An AI agent in the client</h2>
 
 <p style="float: right; margin-top: -0.3em;">Demo.</p>
-<p style="margin-top: -0.3em;">25.7: <b>??</b> wrote one SQL query. 26.12: <b>?</b> is an agent.</p>
+<p style="margin-top: -0.3em;">Simply type <b>?</b> to use an agent:</p>
 
-<p><code style="font-size: 11pt; line-height: 1.3;">:) <b style="color: green;">?</b> which 5 countries have the most nice children?
+<p><code style="font-size: 11pt; line-height: 1.3;">:<b style="color: green;">?</b> which 5 countries have the most nice children?
 <span style="color: gray;">⚙ list_tables   ⚙ show_create_table (table: children)   ⚙ run_readonly_query</span>
 :) SELECT country, COUNT(*) AS nice_children_count FROM santa.children
    WHERE behavior = 'nice' GROUP BY country ORDER BY nice_children_count DESC LIMIT 5;
