@@ -2098,8 +2098,8 @@ The changelog entry of the re-land: "Add experimental USING KEY clause for recur
 
 <p style="margin-top: 0.3em;">Up to <b>2.3 times faster</b>, with <b>5.3 times less memory</b>.</p>
 
-<p style="margin-top: -0.3em;">The longer the route, the larger the difference:
-<br/>55 km: <b><span style="color: red;">17.2</span> &rarr; <span style="color: green;">1.65</span> sec.</b> &nbsp; 200 km: <b><span style="color: red;">timeout</span> &rarr; <span style="color: green;">8.3</span> sec.</b></p>
+<p style="margin-top: -0.3em;">On the full street graph of Amsterdam, 158,000 nodes:
+<br/>Centraal &rarr; Zuid: <b><span style="color: red;">148</span> sec, <span style="color: red;">618</span> MB</b> &rarr; <b><span style="color: green;">8.4</span> sec, <span style="color: green;">22</span> MB.</b></p>
 
 <!-- The table is from the demo slides by Zach Naimon ("Up to 2.3x faster, 5.3x less memory. Some interesting routes, before and after"), NOT measured on the test machine
 (the OpenStreetMap road graph of the demo is not here). Street-level graph, the search is capped at 1.5x (Amsterdam: 2.5x) of the straight-line distance:
@@ -2111,7 +2111,26 @@ The changelog entry of the re-land: "Add experimental USING KEY clause for recur
 The last line is from the description of #107070: "OpenStreetMap planet, contracted road graph (25M segments, in-RAM adjacency dictionary), production routing queries:
 23 km: 2.68 s -> 0.65 s (4.1x); 55 km: 17.2 s -> 1.65 s (10.4x); 200 km: timeout (150 s) -> 8.3 s." Also there: "Synthetic 300-node cyclic weighted graph, SSSP:
 append-only + path guard = timeout (60 s); USING KEY = 0.038 s."
-Measured here on a synthetic grid of 90,000 crossings (see the previous slide): 8.1 km: 1.77 -> 1.45 s, 22 -> 13 MB; 34.9 km: 75.5 -> 7.2 s, 583 -> 44 MB. -->
+Measured here on a synthetic grid of 90,000 crossings (see the previous slide): 8.1 km: 1.77 -> 1.45 s, 22 -> 13 MB; 34.9 km: 75.5 -> 7.2 s, 583 -> 44 MB.
+
+The last two lines of the slide ARE measured on the test machine (2026-12-17, 26.12.1.2877, clickhouse-local), on real OpenStreetMap data:
+- The public dataset (github.com/ClickHouse/datasets, osm) has the 10.7 billion NODES of the planet, not the ways, so it cannot give the road graph by itself.
+  It is used for the places: ATTACH TABLE osm_nodes ... disk(type = 's3_plain_rewritable', endpoint = 'https://data.clickhouse.com/public-datasets/data/osm/', no_sign_request = true, readonly = true)
+  SELECT name, id, lon, lat FROM osm_nodes WHERE railway = 'station' AND name IN ('Amsterdam Centraal', 'Amsterdam Zuid') AND lon BETWEEN 4.78 AND 5.00 AND lat BETWEEN 52.29 AND 52.43 AND mercator_x BETWEEN ...
+    -- Amsterdam Centraal 4290854847 (4.9005805, 52.378901);  Amsterdam Zuid 5252944882 (4.8713391, 52.3387214)
+- The ways: the planet file that the dataset is made from (s3://osm-pds/planet/planet-latest.orc, 130.9 GB) is readable with s3(..., NOSIGN), columns type, tags, nds,
+  but a scan of it from this machine is too slow for a demo (the `type` column alone did not finish in 150 s). So the streets are from the Geofabrik extract of the same data,
+  https://download.geofabrik.de/europe/netherlands/noord-holland-latest.osm.pbf (191 MB, 2026-12-17), read with pyosmium: ways with highway = motorway .. service and their
+  links that have a node in (4.78..5.00, 52.29..52.43): 41,902 ways, 169,776 segments (scripts/extract_ways.py -> ams_segments.tsv).
+- The graph (osm_setup.sql): every segment in both directions, the cost is its length; osm.adj_src (id, nbrs Array(Tuple(nbr, cost, lon, lat))), 158,009 nodes, 339,372 directed
+  segments, 3,467 km of streets; CREATE DICTIONARY osm.adj ... LAYOUT(HASHED_ARRAY()). It is NOT contracted: every geometry point of a street is a node (the route has 540 of them).
+  The source and the destination are the graph nodes nearest to the two stations: 9959600236 (103 m) and 12585642120 (35 m); the straight line is 4,839 m.
+- The BEFORE and AFTER queries of the previous slide's comment with dictGet('osm.adj', ...) (osm_before.sql, osm_after.sql), --max_recursive_cte_evaluation_depth 100000:
+    cap 1.7 (the search is bounded by 1.7x the straight line):  BEFORE 7834.6 m, 540 nodes, 148.0 s, 618 MB     AFTER the same route (the same hash of the path), 8.4 s, 22 MB
+    cap 2.5 (as in the demo):                                   BEFORE no answer in 300 s (stopped)             AFTER 7834.6 m, 9.0 s, 53 MB
+    cap 1.5: no route within the bound, both agree:             BEFORE 65.9 s, 313 MB                           AFTER 5.7 s, 17 MB
+  The demo has 7,721 m for this pair and much shorter times (1.85 -> 0.81 s): its graph, access points and machine are different, and probably contracted to the crossings.
+  Everything is in /home/ubuntu/rel2612/work/cte/ (the graph itself is in the clickhouse-local directory /home/ubuntu/rel2612/local/cte, database osm). -->
 </section>
 
 <section class="slide snow" style="background: url(pictures/back7.jpg); background-size: cover;">
