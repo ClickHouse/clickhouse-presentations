@@ -111,9 +111,9 @@ Query processing:
 Aggregate functions for Geo
 Easy merging of aggregate functions
 intersectAggregations
-Keyed recursive CTE (we will present only if it will be reintroduced after revert)
 SQL SECURITY for dictionaries
 Spill to disk for LIMIT BY
+Keyed recursive CTE (we will present only if it will be reintroduced after revert)
 
 Performance:
 
@@ -154,9 +154,8 @@ Slides that are not in the list above (extras, and the pictures that the list as
   Bonus: "New in PromQL" after "PromQL completeness"; two terminal videos (the AI agent, the autocomplete); "Where did 166 MB go?"; the chart of the compressed size (an alternative to the uncompressed one); the video of ClickHouse on Windows;
     "29 third-party libraries removed" (not in the list at all: a theme that shows up across the changelog).
 
-Not presented — Keyed recursive CTE: #107070 was merged on Dec 8 and reverted on Dec 9 (#139084); `USING KEY` is a syntax error in 26.12.1.2858 and in master.
-  The re-land requested on Dec 16 has no pull request yet (checked on Dec 16, 05:13 UTC). A slide draft (shortest sleigh routes; never executed with USING KEY)
-  is kept on the test machine: /home/ubuntu/rel2612/slides/query_keyed_cte_draft.html — it goes after "Intersection of aggregate function states".
+Keyed recursive CTE: re-landed on Dec 17 (#142477, backported to 26.12 by #142936) and presented as the last item of "Query processing", two slides:
+  the query and the table of routes from the demo slides by Zach Naimon; both queries of the demo were also run on a synthetic graph (see the Demo comment).
 
 Removed on Dec 16 at the author's request: "Hardening with CFI" — CFI is a separate build type, not the default (#133736 is open); to be presented when it is.
   With it went the line about BTI on ARM, which IS in the official 26.12 builds (#130510, Nikita Taranov). The slide is kept on the test machine:
@@ -1989,6 +1988,130 @@ History: external DISTINCT appeared in 26.9 (#116569, the same author); LIMIT BY
 -->
 
 <p style="color: gray; font-size: 14pt; margin-top: 0.3em;">Developer: Nihal Z. Miaji.</p>
+</section>
+
+<section class="slide">
+<h2>Recursive CTEs with USING KEY 🧪</h2>
+
+<p style="margin-top: -0.3em;">One row per key: a new row replaces the old one. As in DuckDB.</p>
+
+<p style="margin-top: -0.5em;"><code style="font-size: 10.5pt; line-height: 1.3;">WITH RECURSIVE search <b style="color: green;">USING KEY (node)</b> AS (
+    SELECT id AS node, cost, id AS prev FROM srcj
+    UNION ALL
+    SELECT c.node, c.cost, c.prev FROM (
+        SELECT nb.1 AS node, min(s.cost + nb.2) AS cost, argMin(s.node, s.cost + nb.2) AS prev
+        FROM search s ARRAY JOIN dictGet('osm.spine2_adj', 'nbrs', s.node) AS nb
+        WHERE s.cost + nb.2 + greatCircleDistance(nb.3, nb.4, dst_lon, dst_lat) &lt;= maxd
+        GROUP BY nb.1) AS c
+    LEFT JOIN <b style="color: green;">search_settled</b> AS st ON st.node = c.node
+    WHERE c.cost &lt; if(st.node = c.node, st.cost, inf))
+</code></p>
+
+<p style="margin-top: 0.2em; line-height: 1.35;">&mdash; shortest paths in a road graph, without the whole path in every row;
+<br/>&mdash; only the changed rows go to the next iteration: cycles are not a problem;
+<br/>&mdash; <b>search_settled</b>: the best rows so far. Set <b>enable_keyed_recursive_cte</b>.</p>
+
+<!-- Demo (26.12.1.2877, the build of the 26.12 branch of 2026-12-17 15:13 UTC; the feature is in 26.12.1.2874 and later).
+The query on the slide is the "AFTER" query of the demo slides by Zach Naimon ("Shortest-path routing, before and after USING KEY"), shortened: the
+OpenStreetMap graph of that demo (the dictionary osm.spine2_adj) is not on the test machine. Both queries of the demo were run on a synthetic street grid instead:
+
+CREATE TABLE nodes ENGINE = MergeTree ORDER BY id AS SELECT y * 300 + x AS id, toUInt32(x) AS x, toUInt32(y) AS y, 4.80 + x * 0.0012 AS lon, 52.30 + y * 0.0009 AS lat
+FROM (SELECT number % 300 AS x, intDiv(number, 300) AS y FROM numbers(90000));          -- 300 x 300 crossings, about 80 x 100 m apart
+CREATE TABLE adj_src ENGINE = MergeTree ORDER BY id AS
+SELECT a.id AS id, groupArray((b.id, greatCircleDistance(a.lon, a.lat, b.lon, b.lat) * (1 + cityHash64(least(a.id, b.id), greatest(a.id, b.id)) % 40 / 100), b.lon, b.lat)) AS nbrs
+FROM nodes AS a INNER JOIN nodes AS b ON b.id IN (a.id - 1, a.id + 1, a.id - 300, a.id + 300, a.id + 301, a.id - 301)
+WHERE abs(toInt32(a.x) - toInt32(b.x)) <= 1 AND abs(toInt32(a.y) - toInt32(b.y)) <= 1 GROUP BY a.id;                                       -- 537602 directed segments
+CREATE DICTIONARY adj (id UInt64, nbrs Array(Tuple(UInt64, Float64, Float64, Float64))) PRIMARY KEY id SOURCE(CLICKHOUSE(TABLE 'adj_src')) LAYOUT(HASHED_ARRAY()) LIFETIME(0);
+
+BEFORE (the full path array in every row):
+WITH RECURSIVE
+    (SELECT (lon, lat) FROM nodes WHERE id = {dst:UInt64}) AS d0, d0.1 AS dst_lon, d0.2 AS dst_lat,
+    (SELECT {cap:Float64} * greatCircleDistance(lon, lat, dst_lon, dst_lat) FROM nodes WHERE id = {src:UInt64}) AS maxd,
+    srcj AS (SELECT id, 0. AS cost FROM nodes WHERE id = {src:UInt64}), dstj AS (SELECT id, 0. AS dcost FROM nodes WHERE id = {dst:UInt64}),
+    search AS (
+        SELECT id AS node, cost, [id] AS path FROM srcj
+        UNION ALL
+        SELECT node, cost, path FROM (
+            SELECT nb.1 AS node, min(s.cost + nb.2) AS cost, argMin(arrayConcat(s.path, [nb.1]), s.cost + nb.2) AS path
+            FROM search s ARRAY JOIN dictGet('adj', 'nbrs', s.node) AS nb
+            WHERE NOT has(s.path, nb.1) AND s.cost + nb.2 + greatCircleDistance(nb.3, nb.4, dst_lon, dst_lat) <= maxd
+            GROUP BY nb.1))
+SELECT round(min(s.cost + d.dcost), 1) AS dist_m, argMin(s.path, s.cost + d.dcost) AS path FROM search s INNER JOIN dstj d ON d.id = s.node
+
+AFTER (keyed by node; the path is rebuilt from prev):
+WITH RECURSIVE ... the same four first lines ...,
+    search USING KEY (node) AS (
+        SELECT id AS node, cost, id AS prev FROM srcj
+        UNION ALL
+        SELECT c.node, c.cost, c.prev FROM (
+            SELECT nb.1 AS node, min(s.cost + nb.2) AS cost, argMin(s.node, s.cost + nb.2) AS prev
+            FROM search s ARRAY JOIN dictGet('adj', 'nbrs', s.node) AS nb
+            WHERE s.cost + nb.2 + greatCircleDistance(nb.3, nb.4, dst_lon, dst_lat) <= maxd
+            GROUP BY nb.1) AS c
+        LEFT JOIN search_settled AS st ON st.node = c.node
+        WHERE c.cost < if(st.node = c.node, st.cost, inf)),
+    tree AS MATERIALIZED (SELECT node, cost, prev FROM search),
+    best AS (SELECT t.node AS node, t.cost + d.dcost AS total FROM tree t INNER JOIN dstj d ON d.id = t.node ORDER BY total LIMIT 1),
+    back AS (
+        SELECT node, prev, 0 AS i FROM tree WHERE node IN (SELECT node FROM best)
+        UNION ALL
+        SELECT t.node, t.prev, b.i + 1 FROM tree t INNER JOIN back b ON t.node = b.prev WHERE b.prev != b.node)
+SELECT (SELECT round(total, 1) FROM best) AS dist_m, arrayMap(x -> x.2, arrayReverseSort(groupArray((i, node)))) AS path FROM back
+SETTINGS enable_keyed_recursive_cte = 1, enable_materialized_cte = 1
+
+Results on the synthetic grid (clickhouse-local, --max_recursive_cte_evaluation_depth 100000; both queries return the same distance and the same path):
+  8.1 km, 62 nodes, cap 1.5:     BEFORE 1.77 s, 22 MB     AFTER 1.45 s, 13 MB
+  34.9 km, 253 nodes, cap 1.3:   BEFORE 75.5 s, 583 MB    AFTER 7.2 s, 44 MB
+  (scripts: /home/ubuntu/rel2612/work/cte/{setup,before,after}.sql)
+Without the setting: "Keyed recursive common table expressions (USING KEY) are experimental. Set enable_keyed_recursive_cte = 1 to enable them. (SUPPORT_IS_DISABLED)".
+Cycles terminate without a path guard:
+WITH RECURSIVE edges AS (SELECT * FROM values('a String, b String', ('A','B'), ('B','C'), ('C','A'), ('C','D'))),
+reach USING KEY (node) AS (SELECT 'A' AS node, 0 AS hops UNION ALL SELECT e.b, r.hops + 1 FROM reach r JOIN edges e ON e.a = r.node
+    LEFT JOIN reach_settled s ON s.node = e.b WHERE s.node = '' OR r.hops + 1 < s.hops)
+SELECT * FROM reach ORDER BY hops SETTINGS enable_keyed_recursive_cte = 1;      -- A 0, B 1, C 2, D 3
+
+Semantics (from #107070): "One accumulated row per key; a produced row with an existing key replaces it (within an iteration, last write wins; ORDER BY in the
+recursive member controls the survivor). Rows identical to the accumulated row are no-ops and are not propagated -> cycles terminate without path arrays.
+Working table per iteration = changed rows only (the delta). <cte_name>_settled is visible inside recursive members: the accumulated state (one row per key) as of
+the previous iteration ... The CTE's result is the accumulated table at convergence (not the per-iteration concatenation)."
+"Equivalent to DuckDB's USING KEY (duckdb/duckdb#12430, v1.3; Hirn & Grust CIDR'23 / SIGMOD'25)."
+System settings: enable_keyed_recursive_cte = 0, Experimental; enable_materialized_cte = 0, Experimental (needed only for `tree AS MATERIALIZED` of the full query).
+History: #107070 (Zach Naimon) was merged on 2026-12-08 and reverted on 2026-12-09 (#139084: an assertion in debug builds with LowCardinality columns);
+re-landed with the fix by #142477 (Groene AI), merged into master on 2026-12-17 00:52 UTC and backported to 26.12 by #142936 the same day (26.12.1.2874).
+The changelog entry of the re-land: "Add experimental USING KEY clause for recursive CTEs ... Behind enable_keyed_recursive_cte." -->
+
+<p style="color: gray; font-size: 14pt; margin-top: 0.3em;">Developers: Zach Naimon, Groene AI.</p>
+</section>
+
+<section class="slide">
+<h2>Routes over OpenStreetMap</h2>
+
+<p style="margin-top: -0.3em;">The same query, before and after <b>USING KEY</b>:</p>
+
+<table style="font-size: 15pt; width: 100%; margin-left: 0; margin-top: 0.3em; line-height: 1.35; white-space: nowrap;">
+<tr><th style="padding-left: 0;">Route</th><th>Length</th><th>Time</th><th style="padding-right: 0;">Memory</th></tr>
+<tr><td style="padding-left: 0;">Empire State Building &rarr; One World Trade Center</td><td>5.2 km</td><td>0.55 &rarr; <b style="color: green;">0.51</b> sec</td><td style="padding-right: 0;">13.0 &rarr; <b style="color: green;">9.0</b> MB</td></tr>
+<tr><td style="padding-left: 0;">Amsterdam Centraal &rarr; Amsterdam Zuid</td><td>7.7 km</td><td>1.85 &rarr; <b style="color: green;">0.81</b> sec</td><td style="padding-right: 0;">85.3 &rarr; <b style="color: green;">16.2</b> MB</td></tr>
+<tr><td style="padding-left: 0;">US Capitol &rarr; Georgetown Cupcake 🧁</td><td>6.0 km</td><td>1.25 &rarr; <b style="color: green;">0.92</b> sec</td><td style="padding-right: 0;">43.3 &rarr; <b style="color: green;">13.2</b> MB</td></tr>
+<tr><td style="padding-left: 0;">Buckingham Palace &rarr; Paddington Station</td><td>4.5 km</td><td>0.61 &rarr; <b style="color: green;">0.41</b> sec</td><td style="padding-right: 0;">12.1 &rarr; <b style="color: green;">9.3</b> MB</td></tr>
+</table>
+
+<p style="margin-top: 0.3em;">Up to <b>2.3 times faster</b>, with <b>5.3 times less memory</b>.</p>
+
+<p style="margin-top: -0.3em;">The longer the route, the larger the difference:
+<br/>55 km: <b><span style="color: red;">17.2</span> &rarr; <span style="color: green;">1.65</span> sec.</b> &nbsp; 200 km: <b><span style="color: red;">timeout</span> &rarr; <span style="color: green;">8.3</span> sec.</b></p>
+
+<!-- The table is from the demo slides by Zach Naimon ("Up to 2.3x faster, 5.3x less memory. Some interesting routes, before and after"), NOT measured on the test machine
+(the OpenStreetMap road graph of the demo is not here). Street-level graph, the search is capped at 1.5x (Amsterdam: 2.5x) of the straight-line distance:
+  1. Empire State Building -> One World Trade Center   5,193 m   0.55 -> 0.51 s (1.1x)   13.0 -> 9.0 MB (1.4x)    rows read 33.5 M -> 15.4 M   bytes read 1.1 GB -> 460 MB
+  2. Amsterdam Centraal -> Amsterdam Zuid              7,721 m   1.85 -> 0.81 s (2.3x)   85.3 -> 16.2 MB (5.3x)   90.2 M -> 38.8 M             4.5 -> 1.3 GB
+  3. US Capitol -> Georgetown Cupcake, "spine" graph   5,748 m   0.14 -> 0.14 s (1.0x)   9.0 -> 9.1 MB            75 K -> 119 K                11.8 -> 2.1 MB
+  3b. the same route at street level                   6,002 m   1.25 -> 0.92 s (1.4x)   43.3 -> 13.2 MB (3.3x)   80.8 M -> 44.1 M             3.5 -> 1.5 GB   (this row is on the slide)
+  4. Buckingham Palace -> Paddington Station           4,460 m   0.61 -> 0.41 s (1.5x)   12.1 -> 9.3 MB (1.3x)    39.8 M -> 15.1 M             1.4 GB -> 490 MB
+The last line is from the description of #107070: "OpenStreetMap planet, contracted road graph (25M segments, in-RAM adjacency dictionary), production routing queries:
+23 km: 2.68 s -> 0.65 s (4.1x); 55 km: 17.2 s -> 1.65 s (10.4x); 200 km: timeout (150 s) -> 8.3 s." Also there: "Synthetic 300-node cyclic weighted graph, SSSP:
+append-only + path guard = timeout (60 s); USING KEY = 0.038 s."
+Measured here on a synthetic grid of 90,000 crossings (see the previous slide): 8.1 km: 1.77 -> 1.45 s, 22 -> 13 MB; 34.9 km: 75.5 -> 7.2 s, 583 -> 44 MB. -->
 </section>
 
 <section class="slide snow" style="background: url(pictures/back7.jpg); background-size: cover;">
