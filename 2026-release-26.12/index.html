@@ -2396,7 +2396,7 @@ GROUP BY a.CounterID ORDER BY count() DESC LIMIT 5
 
 <p style="margin-top: -0.3em;">26.7: simple regular expressions are compiled to native code.
 <br/>26.12: one more compiler for <b>match</b> &mdash; to bitwise operations over
-<br/>bit streams, as in Parabix: a whole column in one pass, 64 bytes per step.</p>
+<br/>bit streams, as in <a href="https://www2.cs.sfu.ca/~ashriram/papers/2014_PACT_GREP.pdf">Parabix</a>: a whole column in one pass, 64 bytes per step.</p>
 
 <p><code style="font-size: 12pt; line-height: 1.3;">SET <b style="color: green;">compile_regular_expressions_to_bitstreams</b> = 1;
 
@@ -2408,6 +2408,12 @@ SELECT count() FROM hits WHERE match(Title, '[а-яА-Я]+ \d+');
 <p>&mdash; quantifiers, alternation, repeated groups: 2&ndash;3 times faster;
 <br/>&mdash; the results are the same as with RE2;
 <br/>&mdash; no gain for a plain substring or an anchored prefix.</p>
+
+<img class="zoomable" onclick="this.classList.toggle('zoomed')" style="position: absolute; right: 30px; bottom: 30px; width: 176px; border: 1px solid #BBB; box-shadow: 0 2px 10px rgba(0, 0, 0, 0.3);" src="pictures/perf_parabix_paper.png" alt="The first page of the paper: Bitwise Data Parallelism in Regular Expression Matching. Robert D. Cameron, Thomas C. Shermer, Arrvindh Shriraman, Kenneth S. Herdy, Dan Lin, Benjamin R. Hull, Meng Lin. Simon Fraser University. PACT 2014"/>
+<!-- pictures/perf_parabix_paper.png: the first page (p. 139 of the proceedings) of R. D. Cameron, T. C. Shermer, A. Shriraman, K. S. Herdy, D. Lin, B. R. Hull, M. Lin,
+     "Bitwise Data Parallelism in Regular Expression Matching", PACT'14, August 24-27, 2014, Edmonton; doi:10.1145/2628071.2628079.
+     The PDF is on the page of one of the authors: https://www2.cs.sfu.ca/~ashriram/papers/2014_PACT_GREP.pdf (12 pages); rendered at 200 dpi, margins trimmed.
+     A click on the picture shows it on the full slide; "Parabix" in the text is a link to the PDF. The paper is not on arXiv. -->
 
 <!-- Demo (own 26.12.1.2858 server pinned to 16 cores, hits, 100M rows, max_threads = 16, three interleaved runs, minimum; time / CPU time;
      the times include reading and decompressing the column; the machine was busy, re-test on a quiet one):
