@@ -4,7 +4,43 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
 
-    <title>ClickHouse Theater</title>
+    <title>ClickHouse Theater — Presentations and Release Slides</title>
+    <meta name="description" content="Search ClickHouse presentations from release calls, conferences and meetups. Find SQL examples, database internals and performance tips, then jump to the exact slide.">
+    <meta name="robots" content="max-image-preview:large">
+    <link rel="canonical" href="https://presentations.clickhouse.com/">
+    <link rel="icon" href="/favicon.ico">
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="ClickHouse Theater">
+    <meta property="og:url" content="https://presentations.clickhouse.com/">
+    <meta property="og:title" content="ClickHouse Theater — Presentations and Release Slides">
+    <meta property="og:description" content="Search ClickHouse presentations from release calls, conferences and meetups. Find SQL examples, database internals and performance tips, then jump to the exact slide.">
+    <meta property="og:image" content="https://presentations.clickhouse.com/images/theater.jpg">
+    <meta property="og:image:type" content="image/jpeg">
+    <meta property="og:image:width" content="1200">
+    <meta property="og:image:height" content="630">
+    <meta property="og:image:alt" content="ClickHouse Theater framed by filmstrips of slides about releases, vectors and Rust.">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:site" content="@ClickHouseDB">
+    <meta name="twitter:title" content="ClickHouse Theater — Presentations and Release Slides">
+    <meta name="twitter:description" content="Search ClickHouse presentations from release calls, conferences and meetups. Find SQL examples, database internals and performance tips, then jump to the exact slide.">
+    <meta name="twitter:image" content="https://presentations.clickhouse.com/images/theater.jpg">
+    <meta name="twitter:image:alt" content="ClickHouse Theater framed by filmstrips of slides about releases, vectors and Rust.">
+    <script type="application/ld+json">
+    {
+        "@context": "https://schema.org",
+        "@type": "WebSite",
+        "name": "ClickHouse Theater",
+        "url": "https://presentations.clickhouse.com/",
+        "image": "https://presentations.clickhouse.com/images/theater.jpg",
+        "description": "Search slides from ClickHouse release calls, conferences and meetups.",
+        "publisher": { "@type": "Organization", "name": "ClickHouse", "url": "https://clickhouse.com/" },
+        "potentialAction": {
+            "@type": "SearchAction",
+            "target": "https://presentations.clickhouse.com/?q={search_term_string}",
+            "query-input": "required name=search_term_string"
+        }
+    }
+    </script>
     <style>
         * {
             box-sizing: border-box;
@@ -203,8 +239,8 @@
     <div class="header">
         <h1>ClickHouse Theater</h1>
         <div class="search-container">
-            <input type="text" id="search" placeholder="Search presentations and slides..." autocomplete="off">
-            <div class="count" id="count"></div>
+            <input type="text" id="search" aria-label="Search presentations and slides" placeholder="Search presentations and slides..." autocomplete="off">
+            <div class="count" id="count" role="status"></div>
         </div>
         <div class="links">
             <a href="https://github.com/ClickHouse/ClickHouse">Source code</a>
@@ -834,9 +870,9 @@
     <img src="2019-meetup33/new_features/pictures/preview.jpg" alt="New features of ClickHouse" loading="lazy">
     <div class="card-title">New features of ClickHouse</div>
 </a>
-<a href="2019-meetup32/ttl/" class="card" data-title="shower presentation engine">
-    <img src="2019-meetup32/ttl/pictures/preview.jpg" alt="Shower Presentation Engine" loading="lazy">
-    <div class="card-title">Shower Presentation Engine</div>
+<a href="2019-meetup32/ttl/" class="card" data-title="clickhouse ttl新特性详解">
+    <img src="2019-meetup32/ttl/pictures/preview.jpg" alt="ClickHouse TTL新特性详解" loading="lazy">
+    <div class="card-title">ClickHouse TTL新特性详解</div>
 </a>
 <a href="2019-meetup32/introduction/" class="card" data-title="clickhouse meetup: introduction">
     <img src="2019-meetup32/introduction/pictures/preview.jpg" alt="ClickHouse Meetup: Introduction" loading="lazy">

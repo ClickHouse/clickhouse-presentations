@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build search-index.js for the ClickHouse Theater main page (index.html).
+"""Build search-index.js and sitemap.xml for the ClickHouse Theater main page (index.html).
 
 For every presentation card linked from index.html, extracts the visible text
 of each slide so the main page can offer instant full-text search with links
@@ -33,6 +33,7 @@ import subprocess
 import sys
 import tempfile
 from html.parser import HTMLParser
+from urllib.parse import quote, urlsplit
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 INDEX_HTML = os.path.join(REPO_ROOT, 'index.html')
@@ -275,6 +276,20 @@ def process_presentation(href, cache, used_cache):
     return {'path': href, 'slides': slides}
 
 
+def write_sitemap(hrefs):
+    # The gallery also links to PDFs and to the original website, excluded by robots.txt.
+    with open(os.path.join(REPO_ROOT, 'sitemap.xml'), 'w', encoding='utf-8') as f:
+        print('<?xml version="1.0" encoding="UTF-8"?>', file=f)
+        print('<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">', file=f)
+        paths = (urlsplit(href).path.lstrip('/') for href in hrefs)
+        for path in dict.fromkeys(['', *paths]):
+            if path.startswith('original_website/'):
+                continue
+            url = 'https://presentations.clickhouse.com/' + quote(path, safe='/%')
+            print(f'  <url><loc>{url}</loc></url>', file=f)
+        print('</urlset>', file=f)
+
+
 def main():
     with open(INDEX_HTML, encoding='utf-8') as f:
         card_parser = CardParser()
@@ -283,6 +298,7 @@ def main():
     if not card_parser.hrefs:
         sys.exit('error: no presentation cards found in index.html')
 
+    write_sitemap(card_parser.hrefs)
     cache = load_ocr_cache()
     used_cache = {}
     presentations = []
