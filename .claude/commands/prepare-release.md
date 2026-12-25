@@ -14,6 +14,8 @@ happen at publish time.
 - Copy the previous `index.html` as the structural template: same `<head>`, styles
   (`.hilite`, `.zoomable`), shower scripts, footer. Keep the YouTube iframe at the end
   **commented out** with a `VIDEO_ID` placeholder.
+- Update the title, canonical link, `og:url` and both absolute preview image URLs to the new
+  deck. Refresh the description and social card text to match the features in this release.
 - Header date and the agenda slide date = the release call date (a Thursday, usually the
   4th-ish of the month). Mark the cover "LTS" when the version is x.8.
 - Work on a branch `add-release-{version}`, push early and often. The author edits the same
